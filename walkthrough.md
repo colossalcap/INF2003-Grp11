@@ -191,10 +191,9 @@ The project comes with real-world-style data in CSV files (spreadsheet-like file
 
 > **What does this do?** The `data_loader.py` program reads each CSV file and inserts the data into the correct database — customer and product info goes to PostgreSQL, clickstream events go to MongoDB. By default it runs in **demo mode** which takes about **1.5 minutes**. You can watch its progress in the `docker compose up` terminal output.
 >
-> **Want the full dataset?** Edit `backend/data_loader.py` and set `DEMO_MODE = False` at the top of the file. Then reset databases and rebuild:
+> **Want the full dataset?** Set `DEMO_MODE=false` in `.env`. Then reset the databases and reload:
 > ```bash
 > docker compose --profile reset up reset-db
-> docker compose build data-loader
 > docker compose up -d data-loader
 > ```
 > The full dataset takes ~20 minutes to load but provides ~1 million rows for deeper analysis and benchmarking.
@@ -538,14 +537,14 @@ A: You have two options:
 
 **Option 1: Reset databases only (keeps Docker images, faster)**
 ```bash
-docker-compose down                      # Stop everything
-docker-compose --profile reset up reset-db   # Wipe both databases
+docker compose down                      # Stop everything
+docker compose --profile reset up reset-db   # Wipe both databases
 docker compose up                        # Fresh start (auto-loads data)
 ```
 
 **Option 2: Nuclear reset (wipes everything including Docker volumes)**
 ```bash
-docker-compose down -v    # Stop everything and delete all data
+docker compose down -v    # Stop everything and delete all data
 docker compose up         # Start fresh (auto-loads data)
 ```
 

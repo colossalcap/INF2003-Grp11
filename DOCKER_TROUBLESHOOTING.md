@@ -313,7 +313,7 @@ docker volume rm inf2003-grp11_mongo_data
 
 ---
 
-## � Problem 13: Data loader taking too long / appears hung
+## 🟡 Problem 13: Data loader taking too long / appears hung
 
 **Symptoms:** `docker compose up` has been running for 10+ minutes and the data loader hasn't completed. Terminal shows no progress from `ecommerce-data-loader`.
 
@@ -326,21 +326,20 @@ docker logs ecommerce-data-loader --tail 20
 **Most likely cause:** You're running the FULL dataset instead of demo mode. The full ~1M-row dataset takes ~20 minutes. Demo mode (default) takes ~1.5 minutes.
 
 **Fix — Switch to demo mode:**
-1. Open `backend/data_loader.py`
-2. Ensure `DEMO_MODE = True` at the top of the file
+1. Open `.env`
+2. Set `DEMO_MODE=true`, or remove the line to use the default
 3. Then:
    ```bash
    docker stop ecommerce-data-loader && docker rm ecommerce-data-loader
    docker compose --profile reset up reset-db
-   docker compose build data-loader
    docker compose up -d data-loader
    ```
 
-**Background:** We optimized the loader with batch MongoDB writes (`$push: { $each: [...] }` instead of 761K individual calls), `nrows` sampling, bulk inserts, and pre-computed bcrypt hashes. This achieved a **24× speedup** — from ~20 min to ~50 sec for the full dataset.
+**Background:** We optimized the loader with batch MongoDB writes (`$push: { $each: [...] }` instead of 761K individual calls), `nrows` sampling, bulk inserts, and pre-computed bcrypt hashes. Demo mode is quicker mainly because it loads a sample of the data.
 
 ---
 
-## �🟢 Fresh Start — Guaranteed Clean State
+## 🟢 Fresh Start — Guaranteed Clean State
 
 If NOTHING works, run this complete nuke-and-rebuild:
 

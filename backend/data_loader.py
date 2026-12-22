@@ -4,15 +4,15 @@ Data Loader — Dual-Database CSV Ingestion Pipeline.
 
 One-shot service: reads 6 CSV files → loads into PostgreSQL (ACID) + MongoDB (BASE).
 
-PERFORMANCE OPTIMIZATIONS (24× speedup: 20 min → 50 sec):
+PERFORMANCE OPTIMIZATIONS:
   1. BATCH MONGODB: Events grouped by session in memory, pushed via
-     $push: { $each: [...] } — 118× fewer DB round-trips (761K → 6.4K).
+     $push: { $each: [...] }, one round-trip per session instead of per event.
   2. NROWS SAMPLING: DEMO_MODE reads first N rows only (no data wasted).
   3. SHARED BCRYPT HASH: Computed once outside loop (saves ~83 min).
   4. BULK INSERTS: Sessions via insert_many(ordered=False).
 
 DEMO_MODE: Controlled by env var (from .env or docker-compose.yml).
-  Demo (~50s): 2K customers, 1.2K products, 3K orders, 40K events
+  Demo (~1.5m): 2K customers, 1.2K products, 3K orders, 40K events
   Full (~20m): 20K customers, 1.2K products, 33.6K orders, 761K events
 """
 

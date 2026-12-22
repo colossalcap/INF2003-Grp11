@@ -52,9 +52,9 @@ This starts all 5 containers:
 | `ecommerce-frontend` | React (Vite) | `3000` | Product catalog, cart, admin dashboard |
 | `ecommerce-data-loader` | Python (one-shot) | — | Auto-loads CSV data into both databases, then exits |
 
-> **The data loader runs automatically on first start!** By default it runs in **demo mode** (~1.5 min) loading 2K customers, 1.2K products, 3K orders, and 40K clickstream events — enough to demonstrate ALL features. To load the full ~1M-row dataset, set `DEMO_MODE = False` in `backend/data_loader.py`, then reset and rebuild:
+> **The data loader runs automatically on first start!** By default it runs in **demo mode** (~1.5 min) loading 2K customers, 1.2K products, 3K orders, and 40K clickstream events — enough to demonstrate ALL features. To load the full ~1M-row dataset, set `DEMO_MODE=false` in `.env`, then reset and reload:
 > ```bash
-> docker compose --profile reset up reset-db && docker compose build data-loader && docker compose up -d data-loader
+> docker compose --profile reset up reset-db && docker compose up -d data-loader
 > ```
 > To skip the data loader on subsequent runs, comment out the `data-loader` section in `docker-compose.yml`.
 
@@ -74,13 +74,15 @@ Combined into 6 CSV files in `data/`: `customers.csv`, `products.csv`, `orders.c
 | **Demo** (default) | 2,000 | 1,197 | 3,000 | 40,000 | 10,000 | **~1.5 min** |
 | **Full** | 20,000 | 1,197 | 33,580 | 760,958 | 120,000 | ~20 min |
 
-**How we achieved the 13× speedup:**
+Demo mode is faster mainly because it loads a sample of the data, so the two times above are not a like-for-like comparison.
+
+**What keeps the loader fast:**
 1. **Batch MongoDB writes** — Instead of 761K individual `update_one` calls, events are grouped by session in memory and pushed with a single `$push: { $each: [...] }` per session
 2. **Sampling with `nrows`** — CSV files are read with `pd.read_csv(nrows=N)` instead of loading all rows then filtering
 3. **Bulk session inserts** — 10K sessions inserted via `insert_many(ordered=False)` instead of individual upserts
 4. **Shared bcrypt hash** — Password hash computed once outside the loop (saves ~83 minutes on full dataset)
 
-Toggle demo/full mode by editing `DEMO_MODE` at the top of `backend/data_loader.py`.
+Switch between demo and full mode with the `DEMO_MODE` variable in `.env` (default: `true`).
 
 ### Load Sample Data (Manual — only if you skipped the auto-loader)
 
@@ -96,7 +98,7 @@ docker exec -it ecommerce-backend python data_loader.py
 | http://localhost:8000/docs | **Swagger UI** — interactive API documentation |
 | http://localhost:8000/ | **API root** — health check |
 
-### � Default Credentials
+### 🔑 Default Credentials
 
 | Role | Username | Password | How to get |
 |------|----------|----------|------------|
@@ -107,7 +109,7 @@ docker exec -it ecommerce-backend python data_loader.py
 
 > 💡 **`user_1` is already an admin!** Other legacy accounts (`user_2`, `user_3`, …) have the **customer** role. To grant admin to any account, use the promotion command above.
 
-### �🔄 Reset Databases (Fresh Start)
+### 🔄 Reset Databases (Fresh Start)
 
 Wipe all data and start clean — useful for demos or troubleshooting:
 
@@ -463,17 +465,6 @@ All settings are in environment variables (defined in `docker-compose.yml` for D
 
 ---
 
-## 📋 Deliverables
-
-| Deliverable | Deadline | Status |
-|-------------|----------|--------|
-| Progress Report | Mon, Jun 22, 2026 | ✅ Submitted |
-| Final Report | Sun, Jul 13, 2026 | 📝 In progress |
-| Source Code | Sun, Jul 13, 2026 | ✅ Complete |
-| Presentation | TBD | 📝 In progress |
-
----
-
 ## 🛠️ Troubleshooting
 
 ### Common Issues (Quick Fix)
@@ -484,8 +475,8 @@ All settings are in environment variables (defined in `docker-compose.yml` for D
 | No products on website | Wait for `ecommerce-data-loader` to finish, then refresh |
 | Login not working | Register a new account first at `/login` |
 | "Admin access required" | Your account has `customer` role — need `admin` role |
-| Tests fail | Ensure `docker-compose up` is running |
-| Containers won't start | Run `docker-compose down -v` then `docker-compose up` |
+| Tests fail | Ensure `docker compose up` is running |
+| Containers won't start | Run `docker compose down -v` then `docker compose up` |
 
 ### Docker-Specific Problems?
 
@@ -503,4 +494,4 @@ See the full guide: **[DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md)** �
 
 ---
 
-*INF2003 Group 11 — Singapore Institute of Technology — June 2026*
+*INF2003 Group 11 — Singapore Institute of Technology — July 2026*
