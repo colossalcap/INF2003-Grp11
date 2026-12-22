@@ -29,7 +29,7 @@ from models.relational import (
     SessionLocal, engine, Base, Customer, Product, Order, OrderItem, User,
 )
 from models.nosql_schemas import ActionType
-from services.nosql_service import get_mongo_db
+from services.nosql_service import get_mongo_db, init_mongo_indexes
 
 # ============================================================
 # CONFIGURATION — Toggle demo mode for fast lecturer setup
@@ -298,6 +298,10 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
         print("[WARN] No clickstream files found. Skipping MongoDB load.", flush=True)
         return 0
 
+    # The per-session updates below look documents up by (customer_id, session_id),
+    # so make sure the index exists even if the backend has not started yet.
+    await init_mongo_indexes()
+
     db = await get_mongo_db()
     total_count = 0
 
@@ -355,21 +359,24 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
 
         # Group events by (customer_id, session_id) in memory
         session_events: dict = defaultdict(list)
+
+        # The events file has no customer column, so look it up in sessions.csv
         session_customer: dict = {}  # session_id -> customer_id
+        if sessions_path.exists():
+            df_owners = pd.read_csv(sessions_path, usecols=["session_id", "customer_id"], dtype=str)
+            session_customer = dict(zip(df_owners["session_id"], df_owners["customer_id"]))
 
         for _, row in df_events.iterrows():
             event_type_str = str(row.get("event_type", "page_view")).lower()
             action_type = type_map.get(event_type_str, ActionType.PAGE_VIEW.value)
             product_id = str(int(row["product_id"])) if pd.notna(row.get("product_id")) else None
             session_id = str(row["session_id"])
-            customer_id = "unknown"
 
             session_events[session_id].append({
                 "action_type": action_type,
                 "product_id": product_id,
                 "timestamp": datetime.utcnow(),
             })
-            session_customer[session_id] = customer_id
 
         # Batch-write: one update_one per session with $push + $each
         event_count = 0
