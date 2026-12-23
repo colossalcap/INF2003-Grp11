@@ -17,7 +17,7 @@ KEY FUNCTIONS:
   track_clickstream_event()     — Bucket Pattern atomic write
   update_session_stats()        — Computed Pattern write-time pre-aggregation
   compute_all_session_stats()   — Computed Pattern batch aggregation
-  check_fraud_alert()           — Velocity-based fraud detection (10+ events/60s)
+  check_fraud_alert()           — Velocity-based fraud detection (10+ cart additions/60s)
   compute_funnel_metrics()      — $facet pipeline → 4-stage conversion rates
   update_customer_order_summary() — Idempotent CDC target update
   init_mongo_indexes()          — Compound, TTL, and query indexes
@@ -122,7 +122,7 @@ async def track_clickstream_event(
 async def check_fraud_alert(customer_id: str, session_id: str) -> Optional[dict]:
     """
     After each add_to_cart event, check if the user exceeded the threshold
-    (10+ events in 60 seconds with no purchase). If so, return alert info.
+    (10+ cart additions in 60 seconds with no purchase). If so, return alert info.
     """
     db = await get_mongo_db()
     threshold = settings.FRAUD_EVENT_THRESHOLD
@@ -135,33 +135,22 @@ async def check_fraud_alert(customer_id: str, session_id: str) -> Optional[dict]
     if not session or session["event_count"] < threshold:
         return None
 
-    # Count events in the last N seconds
-    recent_events = [
-        e for e in session.get("events", [])
-        if e["timestamp"] >= window_start
+    recent_actions = [
+        e["action_type"] for e in session["events"] if e["timestamp"] >= window_start
     ]
+    cart_adds = recent_actions.count(ActionType.ADD_TO_CART.value)
+    if cart_adds < threshold or ActionType.PURCHASE.value in recent_actions:
+        return None
 
-    if len(recent_events) >= threshold:
-        # Check if any purchase event exists in this window
-        has_purchase = any(
-            e["action_type"] == ActionType.PURCHASE.value for e in recent_events
-        )
-
-        if not has_purchase:
-            # Flag the session in MongoDB
-            await db.user_sessions.update_one(
-                {"customer_id": customer_id, "session_id": session_id},
-                {"$set": {"flagged": True}},
-            )
-            return {
-                "customer_id": customer_id,
-                "session_id": session_id,
-                "event_count": len(recent_events),
-                "window_seconds": settings.FRAUD_TIME_WINDOW_SECONDS,
-                "reason": f"Rapid cart activity: {len(recent_events)} events in {settings.FRAUD_TIME_WINDOW_SECONDS}s with no purchase.",
-            }
-
-    return None
+    await db.user_sessions.update_one({"_id": session["_id"]}, {"$set": {"flagged": True}})
+    window = settings.FRAUD_TIME_WINDOW_SECONDS
+    return {
+        "customer_id": customer_id,
+        "session_id": session_id,
+        "event_count": cart_adds,
+        "window_seconds": window,
+        "reason": f"Rapid cart activity: {cart_adds} events in {window}s with no purchase.",
+    }
 
 
 # ------------------------------------------------------------
