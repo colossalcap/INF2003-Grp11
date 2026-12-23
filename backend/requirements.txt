@@ -8,7 +8,6 @@ uvicorn[standard]==0.27.0
 # Relational Database (PostgreSQL)
 sqlalchemy==2.0.25
 psycopg2-binary==2.9.9
-alembic==1.13.1
 
 # NoSQL Database (MongoDB)
 motor==3.3.2    # Async MongoDB driver
@@ -27,18 +26,11 @@ numpy==1.26.3
 # Validation
 pydantic[email]==2.6.0
 
-# Task Scheduling
-apscheduler==3.10.4
-
 # HTTP Client (for benchmark)
 httpx==0.26.0
 
 # Benchmarking & Plotting
 matplotlib==3.8.2
-psutil==5.9.8
 
 # Environment
 python-dotenv==1.0.0
-
-# CORS
-fastapi-cors==0.0.6
