@@ -228,6 +228,10 @@ def load_orders_postgres(batch_size: int = 500):
 
         db.commit()
 
+        # Running stock, to skip items that would oversell. The inventory trigger
+        # updates the products table itself, so nothing is deducted here.
+        stock = dict(db.query(Product.product_id, Product.stock_quantity).all())
+
         # Load orders
         for _, row in df_orders.iterrows():
             csv_cid = int(row["customer_id"])
@@ -249,19 +253,15 @@ def load_orders_postgres(batch_size: int = 500):
             if df_items is not None:
                 order_items = df_items[df_items["order_id"] == row["order_id"]]
                 for _, item_row in order_items.iterrows():
-                    # Check product exists
-                    product = db.query(Product).filter_by(
-                        product_id=str(int(item_row["product_id"]))
-                    ).first()
-                    if product and product.stock_quantity >= int(item_row.get("quantity", 1)):
-                        oi = OrderItem(
+                    product_id = str(int(item_row["product_id"]))
+                    quantity = int(item_row.get("quantity", 1))
+                    if stock.get(product_id, 0) >= quantity:
+                        db.add(OrderItem(
                             order_id=order.order_id,
-                            product_id=product.product_id,
-                            quantity=int(item_row.get("quantity", 1)),
-                        )
-                        db.add(oi)
-                        # Manually deduct stock (trigger handles this in prod)
-                        product.stock_quantity -= int(item_row.get("quantity", 1))
+                            product_id=product_id,
+                            quantity=quantity,
+                        ))
+                        stock[product_id] -= quantity
 
             count += 1
             if count % batch_size == 0:
