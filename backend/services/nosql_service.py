@@ -19,7 +19,7 @@ KEY FUNCTIONS:
   compute_all_session_stats()   — Computed Pattern batch aggregation
   check_fraud_alert()           — Velocity-based fraud detection (10+ events/60s)
   compute_funnel_metrics()      — $facet pipeline → 4-stage conversion rates
-  update_customer_order_summary() — Idempotent CDC target update ($inc)
+  update_customer_order_summary() — Idempotent CDC target update
   init_mongo_indexes()          — Compound, TTL, and query indexes
 """
 
@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from typing import Optional, List
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from pymongo.errors import DuplicateKeyError
 
 from config import settings
 from models.nosql_schemas import ActionType
@@ -403,19 +404,29 @@ async def compute_all_session_stats() -> int:
 # ------------------------------------------------------------
 # CDC Target: Update customer_order_summary in MongoDB
 # ------------------------------------------------------------
-async def update_customer_order_summary(customer_id: str, order_amount: float):
+async def update_customer_order_summary(
+    customer_id: str, order_id: str, order_amount: float, order_date: datetime
+):
     """
     Called by the Outbox processor when a new order is detected.
     Updates the denormalized customer_order_summary document.
+
+    The outbox delivers at least once, so each order is recorded in
+    synced_orders and skipped if it arrives again.
     """
     db = await get_mongo_db()
 
-    await db.customer_order_summary.update_one(
-        {"customer_id": customer_id},
-        {
-            "$inc": {"total_orders": 1, "total_spent": order_amount},
-            "$set": {"last_order_date": datetime.utcnow(), "last_updated": datetime.utcnow()},
-            "$setOnInsert": {"customer_id": customer_id},
-        },
-        upsert=True,
-    )
+    try:
+        await db.customer_order_summary.update_one(
+            {"customer_id": customer_id, "synced_orders": {"$ne": order_id}},
+            {
+                "$inc": {"total_orders": 1, "total_spent": order_amount},
+                "$push": {"synced_orders": order_id},
+                "$max": {"last_order_date": order_date},
+                "$set": {"last_updated": datetime.utcnow()},
+            },
+            upsert=True,
+        )
+    except DuplicateKeyError:
+        # The customer exists but the filter did not match: order already synced
+        pass

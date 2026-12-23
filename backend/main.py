@@ -71,7 +71,7 @@ async def lifespan(app: FastAPI):
     print("✅ MongoDB indexes initialized.")
 
     # Launches background asyncio task — polls outbox → syncs to MongoDB.
-    # Implements at-least-once delivery via idempotent $inc operations.
+    # Implements at-least-once delivery; each order is counted once in MongoDB.
     await start_outbox_processor()
     print("✅ Outbox processor started.")
 
