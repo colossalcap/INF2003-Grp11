@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from models.relational import get_db, User
 from models.nosql_schemas import ActionType
 from api.auth import get_current_user
-from services.nosql_service import track_clickstream_event, check_fraud_alert
+from services.nosql_service import check_fraud_alert, get_mongo_db, track_clickstream_event
 from services.relational_service import create_alert
 
 router = APIRouter()
@@ -88,8 +88,6 @@ async def get_session_events(
     current_user: User = Depends(get_current_user),
 ):
     """Get all events for a specific session from MongoDB."""
-    from services.nosql_service import get_mongo_db
-
     db = await get_mongo_db()
     session = await db.user_sessions.find_one(
         {"session_id": session_id, "customer_id": str(current_user.user_id)}
@@ -98,15 +96,5 @@ async def get_session_events(
     if not session:
         raise HTTPException(status_code=404, detail="Session not found.")
 
-    # Convert ObjectId to string
     session["_id"] = str(session["_id"])
-    # Convert datetime objects to ISO strings
-    if "start_time" in session:
-        session["start_time"] = session["start_time"].isoformat()
-    if "end_time" in session:
-        session["end_time"] = session["end_time"].isoformat()
-    for event in session.get("events", []):
-        if "timestamp" in event:
-            event["timestamp"] = event["timestamp"].isoformat()
-
     return session

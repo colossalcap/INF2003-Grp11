@@ -24,6 +24,8 @@ FUNCTIONS:
 """
 
 from typing import List
+from uuid import UUID
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -148,7 +150,7 @@ def compute_market_basket(db: Session, top_n: int = 10) -> List[dict]:
 # AUDIT TRAIL QUERY
 # Show all changes for a given order from order_audit_log.
 # ============================================================
-def get_order_audit_trail(db: Session, order_id: str) -> List[dict]:
+def get_order_audit_trail(db: Session, order_id: UUID) -> List[dict]:
     """
     Retrieve the full change history for a specific order.
     """

@@ -6,6 +6,8 @@ fraud alerts, and audit trail.
 ============================================================
 """
 
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -25,7 +27,7 @@ router = APIRouter()
 
 
 @router.get("/rfm")
-async def get_rfm_segmentation(
+def get_rfm_segmentation(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -39,7 +41,7 @@ async def get_rfm_segmentation(
 
 
 @router.get("/market-basket")
-async def get_market_basket(
+def get_market_basket(
     top_n: int = Query(10, ge=1, le=50),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -79,8 +81,8 @@ async def get_cart_abandonment(
 
 
 @router.get("/audit/{order_id}")
-async def get_audit_trail(
-    order_id: str,
+def get_audit_trail(
+    order_id: UUID,
     current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
 ):
@@ -89,11 +91,11 @@ async def get_audit_trail(
     Shows all field changes logged by the audit trigger.
     """
     results = get_order_audit_trail(db, order_id)
-    return {"order_id": order_id, "changes": results, "total_changes": len(results)}
+    return {"order_id": str(order_id), "changes": results, "total_changes": len(results)}
 
 
 @router.get("/alerts")
-async def get_alerts(
+def get_alerts(
     current_user: User = Depends(get_admin_user),
     db: Session = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
@@ -106,7 +108,7 @@ async def get_alerts(
 
 
 @router.get("/top-products")
-async def get_top_products_endpoint(
+def get_top_products_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     limit: int = Query(10, ge=1, le=50),
@@ -117,7 +119,7 @@ async def get_top_products_endpoint(
 
 
 @router.get("/sales-by-category")
-async def get_sales_by_category_endpoint(
+def get_sales_by_category_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

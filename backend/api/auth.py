@@ -25,7 +25,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.relational import get_db, User, Customer
@@ -47,6 +48,8 @@ class UserRegister(BaseModel):
     display_name: Optional[str] = None
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     user_id: int
     username: str
     email: str
@@ -62,15 +65,28 @@ class TokenResponse(BaseModel):
 # ------------------------------------------------------------
 # JWT Helpers
 # ------------------------------------------------------------
-def create_access_token(data: dict) -> str:
+def create_access_token(user_id: int) -> str:
     """Create a JWT access token."""
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    claims = {
+        "sub": str(user_id),  # python-jose only accepts a string
+        "exp": datetime.utcnow() + timedelta(minutes=settings.JWT_EXPIRE_MINUTES),
+    }
+    return jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-async def get_current_user(
+def _token_response(user: User) -> TokenResponse:
+    return TokenResponse(
+        access_token=create_access_token(user.user_id),
+        user=UserResponse.model_validate(user),
+    )
+
+
+def new_customer(user: User) -> Customer:
+    """Build the customer record that links a user account to its orders."""
+    return Customer(user=user, country_code="XX")
+
+
+def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -97,7 +113,7 @@ async def get_current_user(
     return user
 
 
-async def get_admin_user(current_user: User = Depends(get_current_user)) -> User:
+def get_admin_user(current_user: User = Depends(get_current_user)) -> User:
     """Ensure the current user has admin role."""
     if current_user.role != "admin":
         raise HTTPException(status_code=403, detail="Admin access required.")
@@ -108,11 +124,15 @@ async def get_admin_user(current_user: User = Depends(get_current_user)) -> User
 # Endpoints
 # ------------------------------------------------------------
 @router.post("/register", response_model=TokenResponse)
-async def register(user_data: UserRegister, db: Session = Depends(get_db)):
+def register(user_data: UserRegister, db: Session = Depends(get_db)):
     """Register a new user account."""
     # Validate input
-    if not user_data.username or len(user_data.username) < 3:
+    if len(user_data.username) < 3:
         raise HTTPException(status_code=400, detail="Username must be at least 3 characters.")
+    if len(user_data.username) > 50:
+        raise HTTPException(status_code=400, detail="Username must be at most 50 characters.")
+    if len(user_data.email) > 100 or len(user_data.display_name or "") > 100:
+        raise HTTPException(status_code=400, detail="Email and display name must be at most 100 characters.")
     if not user_data.email or '@' not in user_data.email or '.' not in user_data.email.split('@')[-1]:
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
     if len(user_data.password) < 6:
@@ -124,47 +144,25 @@ async def register(user_data: UserRegister, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == user_data.email).first():
         raise HTTPException(status_code=400, detail="Email already registered.")
 
-    # Create user
-    hashed = pwd_context.hash(user_data.password)
     user = User(
         username=user_data.username,
         email=user_data.email,
-        password_hash=hashed,
+        password_hash=pwd_context.hash(user_data.password),
         display_name=user_data.display_name or user_data.username,
         role="customer",
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        # The linked Customer record lets the user place orders
+        db.add(new_customer(user))
+        db.commit()
+    except IntegrityError:
+        raise HTTPException(status_code=400, detail="Username or email already registered.")
 
-    # Auto-create a Customer record linked to this user for order placement
-    import uuid
-    customer = Customer(
-        customer_id=str(uuid.uuid4()),
-        user_id=user.user_id,
-        country_code="XX",
-        opt_in_status=True,
-    )
-    db.add(customer)
-    db.commit()
-
-    # Generate token (sub must be a string for python-jose)
-    token = create_access_token({"sub": str(user.user_id)})
-
-    return TokenResponse(
-        access_token=token,
-        user=UserResponse(
-            user_id=user.user_id,
-            username=user.username,
-            email=user.email,
-            display_name=user.display_name,
-            role=user.role,
-        ),
-    )
+    return _token_response(user)
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(
+def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
@@ -177,27 +175,10 @@ async def login(
             detail="Invalid username or password.",
         )
 
-    token = create_access_token({"sub": str(user.user_id)})
-
-    return TokenResponse(
-        access_token=token,
-        user=UserResponse(
-            user_id=user.user_id,
-            username=user.username,
-            email=user.email,
-            display_name=user.display_name,
-            role=user.role,
-        ),
-    )
+    return _token_response(user)
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_me(current_user: User = Depends(get_current_user)):
+def get_me(current_user: User = Depends(get_current_user)):
     """Get current authenticated user's profile."""
-    return UserResponse(
-        user_id=current_user.user_id,
-        username=current_user.username,
-        email=current_user.email,
-        display_name=current_user.display_name,
-        role=current_user.role,
-    )
+    return current_user
