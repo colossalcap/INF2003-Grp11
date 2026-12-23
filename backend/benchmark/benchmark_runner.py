@@ -24,6 +24,7 @@ import matplotlib.pyplot as plt
 
 from sqlalchemy import text
 
+from models.nosql_schemas import ActionType
 from models.relational import SessionLocal, Product
 from services.nosql_service import track_clickstream_event, get_mongo_db
 
@@ -47,7 +48,6 @@ async def benchmark_mongo_bulk_insert(n_events: int = 100_000):
     sessions_count = n_events // 100
     tasks = []
 
-    from models.nosql_schemas import ActionType
     for i in range(sessions_count):
         session_id = f"bench_session_{i}"
         customer_id = f"bench_cust_{i % 1000}"
@@ -76,7 +76,7 @@ async def benchmark_mongo_bulk_insert(n_events: int = 100_000):
     print(f"  ✅ Completed in {elapsed:.2f}s ({ops_per_sec:,.0f} ops/sec)")
 
     return {
-        "name": "MongoDB Bulk Insert\n(100k events, Bucket Pattern)",
+        "name": f"MongoDB Bulk Insert\n({n_events:,} events, Bucket Pattern)",
         "time_seconds": round(elapsed, 2),
         "ops_per_sec": round(ops_per_sec, 0),
     }
@@ -85,7 +85,7 @@ async def benchmark_mongo_bulk_insert(n_events: int = 100_000):
 # ============================================================
 # BENCHMARK 2: Concurrent Hotspot Inventory Updates (PostgreSQL)
 # ============================================================
-def hotspot_update_worker(product_id: str, iterations: int, results: list):
+def hotspot_update_worker(product_id: str, iterations: int):
     """Worker thread: repeatedly UPDATE stock_quantity on a single product."""
     db = SessionLocal()
     try:
@@ -123,14 +123,13 @@ def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int =
     db.close()
 
     threads = []
-    results = []
 
     start = time.perf_counter()
 
     for _ in range(n_threads):
         t = threading.Thread(
             target=hotspot_update_worker,
-            args=(product_id, iterations_per_thread, results),
+            args=(product_id, iterations_per_thread),
         )
         threads.append(t)
         t.start()
@@ -145,7 +144,7 @@ def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int =
     print(f"  ✅ Completed in {elapsed:.2f}s ({ops_per_sec:,.0f} txns/sec)")
 
     return {
-        "name": "PostgreSQL Hotspot\n(1,000 concurrent UPDATEs)",
+        "name": f"PostgreSQL Hotspot\n({total_ops:,} concurrent UPDATEs)",
         "time_seconds": round(elapsed, 2),
         "ops_per_sec": round(ops_per_sec, 0),
     }
@@ -272,8 +271,7 @@ def generate_benchmark_plot(results: list[dict]):
     ax2 = axes[1]
     if any("ops_per_sec" in r for r in results):
         throughputs = [r.get("ops_per_sec", 0) for r in results]
-        bar_colors = colors
-        bars2 = ax2.bar(range(len(names)), throughputs, color=bar_colors, edgecolor="white", linewidth=1.2)
+        bars2 = ax2.bar(range(len(names)), throughputs, color=colors, edgecolor="white", linewidth=1.2)
         ax2.set_xticks(range(len(names)))
         ax2.set_xticklabels(names, fontsize=8, rotation=15, ha="right")
         ax2.set_ylabel("Operations / Second")
