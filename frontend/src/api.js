@@ -60,11 +60,21 @@ export async function getCategories() {
 // ============================================================
 // Cart / Clickstream
 // ============================================================
-export async function recordEvent(actionType, productId, sessionId) {
+// One clickstream session per login, shared by every page
+export function getSessionId() {
+  let sessionId = localStorage.getItem('sessionId')
+  if (!sessionId) {
+    sessionId = crypto.randomUUID()
+    localStorage.setItem('sessionId', sessionId)
+  }
+  return sessionId
+}
+
+export async function recordEvent(actionType, productId = null) {
   const res = await client.post('/api/cart/event', {
     action_type: actionType,
     product_id: productId,
-    session_id: sessionId,
+    session_id: getSessionId(),
   })
   return res.data
 }

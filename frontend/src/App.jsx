@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { BrowserRouter, Routes, Route, Link, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom'
 import Login from './components/Login'
 import ProductList from './components/ProductList'
 import Cart from './components/Cart'
@@ -46,6 +46,7 @@ function App() {
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('cart')
+    localStorage.removeItem('sessionId')
     api.setAuthToken(null)
     setToken(null)
     setUser(null)
@@ -94,6 +95,8 @@ function App() {
     setCartItems([])
   }, [])
 
+  // The pages redirect visitors who are not logged in, so wait for a saved login to load
+  const restoringLogin = token && !user
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0)
 
   return (
@@ -144,7 +147,7 @@ function App() {
       </nav>
 
       <div className="container">
-        <Routes>
+        {!restoringLogin && <Routes>
           <Route path="/" element={
             <ProductList user={user} cartItems={cartItems} addToCart={addToCart} />
           } />
@@ -159,7 +162,7 @@ function App() {
             />
           } />
           <Route path="/admin" element={<AdminDashboard user={user} />} />
-        </Routes>
+        </Routes>}
       </div>
     </BrowserRouter>
   )

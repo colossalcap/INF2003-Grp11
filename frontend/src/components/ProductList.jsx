@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import * as api from '../api'
 
 const CATEGORY_ICONS = {
@@ -29,7 +29,6 @@ export default function ProductList({ user, cartItems, addToCart }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(null)
-  const sessionId = useRef(crypto.randomUUID())
 
   useEffect(() => {
     api.getCategories().then(setCategories).catch(() => {})
@@ -60,8 +59,8 @@ export default function ProductList({ user, cartItems, addToCart }) {
 
   const handleSearch = (e) => {
     e.preventDefault()
-    setPage(1)
-    loadProducts()
+    if (page === 1) loadProducts()
+    else setPage(1)  // the effect above reloads when the page changes
   }
 
   const cartMap = {}
@@ -70,7 +69,7 @@ export default function ProductList({ user, cartItems, addToCart }) {
   const handleAddToCart = async (product) => {
     if (!user) { showToast('Please login to add items to cart.', 'warning'); return }
     try {
-      const res = await api.recordEvent('add_to_cart', product.product_id, sessionId.current)
+      const res = await api.recordEvent('add_to_cart', product.product_id)
       addToCart(product, 1)
       if (res.fraud_alert) {
         showToast(`⚠️ Fraud alert: ${res.fraud_alert.reason}`, 'warning')
@@ -159,6 +158,7 @@ export default function ProductList({ user, cartItems, addToCart }) {
                     <button
                       className="btn btn-primary btn-sm btn-block mt-1"
                       onClick={() => handleAddToCart(p)}
+                      disabled={p.stock_quantity === 0}
                     >
                       {inCartQty > 0 ? `🛒 Add More (${inCartQty})` : '🛒 Add to Cart'}
                     </button>

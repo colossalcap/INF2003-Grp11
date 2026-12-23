@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as api from '../api'
 
@@ -18,11 +18,9 @@ export default function Cart({ user, cartItems, updateCartQuantity, removeFromCa
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState(null)
-  const sessionId = useRef(localStorage.getItem('sessionId') || crypto.randomUUID())
   const navigate = useNavigate()
 
   useEffect(() => {
-    localStorage.setItem('sessionId', sessionId.current)
     if (!user) navigate('/login')
   }, [user])
 
@@ -35,7 +33,7 @@ export default function Cart({ user, cartItems, updateCartQuantity, removeFromCa
     if (!user) return
     setLoading(true)
     try {
-      const res = await api.recordEvent(actionType, null, sessionId.current)
+      const res = await api.recordEvent(actionType)
       setEvents(prev => [{ actionType, time: new Date().toLocaleTimeString() }, ...prev].slice(0, 50))
 
       if (res.fraud_alert) {
@@ -62,14 +60,21 @@ export default function Cart({ user, cartItems, updateCartQuantity, removeFromCa
       }))
 
       await api.createOrder(items)
-      await api.recordEvent('checkout', null, sessionId.current)
-      await api.recordEvent('purchase', null, sessionId.current)
-
-      showToast(`Order placed! ${cartItems.length} items purchased for $${subtotal.toFixed(2)}.`, 'success')
+      showToast(`Order placed! ${totalItems} items purchased for $${subtotal.toFixed(2)}.`, 'success')
       clearCart()
       setEvents([])
     } catch (err) {
       showToast('Checkout failed: ' + (err.response?.data?.detail || err.message), 'error')
+      setLoading(false)
+      return
+    }
+
+    // The order is already placed, so a tracking failure must not look like a failed checkout
+    try {
+      await api.recordEvent('checkout')
+      await api.recordEvent('purchase')
+    } catch (err) {
+      console.error('Failed to record checkout events:', err)
     }
     setLoading(false)
   }
@@ -219,7 +224,7 @@ export default function Cart({ user, cartItems, updateCartQuantity, removeFromCa
               background: 'var(--gray-100)', padding: '0.2rem 0.6rem',
               borderRadius: 'var(--radius-sm)', fontSize: '0.82rem', color: 'var(--gray-600)'
             }}>
-              {sessionId.current.slice(0, 8)}...
+              {api.getSessionId().slice(0, 8)}...
             </code>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
