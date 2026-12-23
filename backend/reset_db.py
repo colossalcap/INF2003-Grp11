@@ -7,12 +7,14 @@ Run via: docker-compose --profile reset up reset-db
 """
 
 import asyncio
-import sys
+from pathlib import Path
 
 from sqlalchemy import text
-from models.relational import engine, Base
 
-sys.path.insert(0, "/app")
+from models.relational import engine, Base
+from services.nosql_service import get_mongo_db, init_mongo_indexes
+
+TRIGGERS_SQL = Path(__file__).with_name("triggers.sql")
 
 
 def reset_postgresql():
@@ -36,33 +38,18 @@ def reset_postgresql():
     Base.metadata.create_all(bind=engine)
     print("   ✅ Tables recreated from ORM models.")
 
-    # Re-run trigger definitions from triggers.sql
-    import os
-    triggers_path = "/app/triggers.sql"
-    if os.path.exists(triggers_path):
-        with open(triggers_path) as f:
-            sql = f.read()
-        with engine.connect() as conn:
-            # Execute each statement individually
-            for statement in sql.split(";"):
-                statement = statement.strip()
-                if statement and not statement.startswith("--"):
-                    try:
-                        conn.execute(text(statement))
-                    except Exception as e:
-                        # Skip "already exists" errors from CREATE IF NOT EXISTS
-                        if "already exists" not in str(e).lower():
-                            print(f"   ⚠️  Skipped: {e}")
-            conn.commit()
-        print("   ✅ Triggers re-applied.")
+    # psycopg2 runs the whole script at once, so the ";" inside function bodies is safe
+    with engine.begin() as conn:
+        conn.execution_options(no_parameters=True).exec_driver_sql(
+            TRIGGERS_SQL.read_text(encoding="utf-8")
+        )
+    print("   ✅ Triggers re-applied.")
 
     print("✅ PostgreSQL reset complete.\n")
 
 
 async def reset_mongodb():
     """Drop all MongoDB collections."""
-    from services.nosql_service import get_mongo_db
-
     print("🗑️  Dropping all MongoDB collections...")
 
     db = await get_mongo_db()
@@ -73,7 +60,6 @@ async def reset_mongodb():
         print(f"   ✅ Dropped: {col}")
 
     # Re-initialize indexes
-    from services.nosql_service import init_mongo_indexes
     await init_mongo_indexes()
 
     print("✅ MongoDB reset complete.\n")

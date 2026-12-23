@@ -133,7 +133,7 @@ CREATE TRIGGER trg_deduct_inventory
 CREATE OR REPLACE FUNCTION outbox_on_order_created()
 RETURNS TRIGGER AS $$
 BEGIN
-    INSERT INTO outbox (aggregate_id, event_type, payload)
+    INSERT INTO outbox (aggregate_id, event_type, payload, created_at, processed)
     VALUES (
         NEW.order_id::TEXT,
         'order_created',
@@ -143,7 +143,9 @@ BEGIN
             'total_amount', NEW.total_amount,
             'order_date', NEW.order_date,
             'status', NEW.status
-        )
+        ),
+        NOW(),
+        FALSE
     );
     RETURN NEW;
 END;
@@ -157,22 +159,22 @@ CREATE TRIGGER trg_outbox_order
 
 -- ============================================================
 -- 5. AUDIT TRIGGER (AFTER UPDATE on orders)
---    Logs old/new values when order status changes.
+--    Logs old/new values when the status or total amount changes.
 -- ============================================================
 CREATE OR REPLACE FUNCTION audit_order_status_change()
 RETURNS TRIGGER AS $$
 BEGIN
     IF OLD.status IS DISTINCT FROM NEW.status THEN
-        INSERT INTO order_audit_log (order_id, changed_by, field_name, old_value, new_value)
-        VALUES (NEW.order_id, 'system', 'status', OLD.status, NEW.status);
-
-        -- Also log total_amount changes
-        IF OLD.total_amount IS DISTINCT FROM NEW.total_amount THEN
-            INSERT INTO order_audit_log (order_id, changed_by, field_name, old_value, new_value)
-            VALUES (NEW.order_id, 'system', 'total_amount',
-                    OLD.total_amount::TEXT, NEW.total_amount::TEXT);
-        END IF;
+        INSERT INTO order_audit_log (order_id, changed_by, field_name, old_value, new_value, changed_at)
+        VALUES (NEW.order_id, 'system', 'status', OLD.status, NEW.status, NOW());
     END IF;
+
+    IF OLD.total_amount IS DISTINCT FROM NEW.total_amount THEN
+        INSERT INTO order_audit_log (order_id, changed_by, field_name, old_value, new_value, changed_at)
+        VALUES (NEW.order_id, 'system', 'total_amount',
+                OLD.total_amount::TEXT, NEW.total_amount::TEXT, NOW());
+    END IF;
+
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
