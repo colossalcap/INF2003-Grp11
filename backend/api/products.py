@@ -9,15 +9,25 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from models.relational import get_db, Product
 
 router = APIRouter()
 
 
+def _product_dict(product: Product) -> dict:
+    return {
+        "product_id": product.product_id,
+        "name": product.name,
+        "category": product.category,
+        "unit_price": product.unit_price,
+        "stock_quantity": product.stock_quantity,
+    }
+
+
 @router.get("/")
-async def list_products(
+def list_products(
     category: Optional[str] = Query(None, description="Filter by category"),
     search: Optional[str] = Query(None, description="Search by product ID"),
     page: int = Query(1, ge=1),
@@ -38,43 +48,33 @@ async def list_products(
         )
 
     total = query.count()
-    products = query.offset((page - 1) * limit).limit(limit).all()
+    # IDs are numeric strings, so sorting by length first gives 1, 2, ... 10
+    products = (
+        query.order_by(func.length(Product.product_id), Product.product_id)
+        .offset((page - 1) * limit)
+        .limit(limit)
+    )
 
     return {
         "total": total,
         "page": page,
         "limit": limit,
-        "products": [
-            {
-                "product_id": p.product_id,
-                "name": p.name,
-                "category": p.category,
-                "unit_price": p.unit_price,
-                "stock_quantity": p.stock_quantity,
-            }
-            for p in products
-        ],
+        "products": [_product_dict(p) for p in products],
     }
 
 
 @router.get("/{product_id}")
-async def get_product(product_id: str, db: Session = Depends(get_db)):
+def get_product(product_id: str, db: Session = Depends(get_db)):
     """Get details for a single product."""
     product = db.query(Product).filter(Product.product_id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
 
-    return {
-        "product_id": product.product_id,
-        "name": product.name,
-        "category": product.category,
-        "unit_price": product.unit_price,
-        "stock_quantity": product.stock_quantity,
-    }
+    return _product_dict(product)
 
 
 @router.get("/categories/all")
-async def list_categories(db: Session = Depends(get_db)):
+def list_categories(db: Session = Depends(get_db)):
     """Get distinct product categories."""
     categories = (
         db.query(Product.category)
