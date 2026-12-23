@@ -89,8 +89,6 @@ admin_client = httpx.Client(timeout=30)
 
 def setup():
     """Create test users and obtain auth tokens."""
-    global PASS, FAIL
-
     unique = str(uuid.uuid4())[:8]
     test_user = f"tester_{unique}"
     test_email = f"tester_{unique}@test.com"
@@ -146,8 +144,6 @@ def setup():
     assert_status(resp2, 200, "Login as regular user")
     regular_token = resp2.json()["access_token"]
     auth_client.headers["Authorization"] = f"Bearer {regular_token}"
-
-    return test_user, test_pass, regular_token, admin_token
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -701,7 +697,7 @@ def test_error_handling():
 # MAIN
 # ═══════════════════════════════════════════════════════════════
 def main():
-    global PASS, FAIL, ERRORS
+    global FAIL
 
     print("\n" + "█"*60)
     print("█  INF2003 Group 11 — Comprehensive Test Suite")
@@ -710,79 +706,28 @@ def main():
 
     start_time = time.time()
 
-    # Setup
-    test_user, test_pass, regular_token, admin_token = setup()
+    setup()
 
-    # Run all test groups
-    try:
-        test_health()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Health checks crashed: {e}")
-        log("FAIL", f"Health checks crashed: {e}")
-
-    try:
-        test_auth()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Auth tests crashed: {e}")
-        log("FAIL", f"Auth tests crashed: {e}")
-
-    try:
-        test_products()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Product tests crashed: {e}")
-        log("FAIL", f"Product tests crashed: {e}")
-
-    try:
-        test_cart_clickstream()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Cart tests crashed: {e}")
-        log("FAIL", f"Cart tests crashed: {e}")
-
-    try:
-        test_orders()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Order tests crashed: {e}")
-        log("FAIL", f"Order tests crashed: {e}")
-
-    try:
-        test_analytics_authenticated()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Analytics tests crashed: {e}")
-        log("FAIL", f"Analytics tests crashed: {e}")
-
-    try:
-        test_analytics_admin()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Admin analytics tests crashed: {e}")
-        log("FAIL", f"Admin analytics tests crashed: {e}")
-
-    try:
-        test_triggers()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Trigger tests crashed: {e}")
-        log("FAIL", f"Trigger tests crashed: {e}")
-
-    try:
-        test_mongodb()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"MongoDB tests crashed: {e}")
-        log("FAIL", f"MongoDB tests crashed: {e}")
-
-    try:
-        test_error_handling()
-    except Exception as e:
-        FAIL += 1
-        ERRORS.append(f"Error handling tests crashed: {e}")
-        log("FAIL", f"Error handling tests crashed: {e}")
+    # A crash in one group is counted as a failure and the rest still run
+    groups = [
+        ("Health checks", test_health),
+        ("Auth tests", test_auth),
+        ("Product tests", test_products),
+        ("Cart tests", test_cart_clickstream),
+        ("Order tests", test_orders),
+        ("Analytics tests", test_analytics_authenticated),
+        ("Admin analytics tests", test_analytics_admin),
+        ("Trigger tests", test_triggers),
+        ("MongoDB tests", test_mongodb),
+        ("Error handling tests", test_error_handling),
+    ]
+    for name, run_group in groups:
+        try:
+            run_group()
+        except Exception as e:
+            FAIL += 1
+            ERRORS.append(f"{name} crashed: {e}")
+            log("FAIL", ERRORS[-1])
 
     elapsed = time.time() - start_time
 
