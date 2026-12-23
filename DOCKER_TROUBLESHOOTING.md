@@ -323,7 +323,7 @@ docker ps -a --filter name=ecommerce-data-loader
 docker logs ecommerce-data-loader --tail 20
 ```
 
-**Most likely cause:** You're running the FULL dataset instead of demo mode. The full ~1M-row dataset takes ~20 minutes. Demo mode (default) takes ~1.5 minutes.
+**Most likely cause:** You're running the FULL dataset instead of demo mode. The full ~1M-row dataset takes ~6 minutes. Demo mode (default) takes ~1.5 minutes.
 
 **Fix — Switch to demo mode:**
 1. Open `.env`

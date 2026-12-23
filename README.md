@@ -72,9 +72,9 @@ Combined into 6 CSV files in `data/`: `customers.csv`, `products.csv`, `orders.c
 | Mode | Customers | Products | Orders | Clickstream Events | Sessions | Load Time |
 |------|-----------|----------|--------|--------------------|----------|-----------|
 | **Demo** (default) | 2,000 | 1,197 | 3,000 | 40,000 | 10,000 | **~1.5 min** |
-| **Full** | 20,000 | 1,197 | 33,580 | 760,958 | 120,000 | ~20 min |
+| **Full** | 20,000 | 1,197 | 33,580 | 760,958 | 120,000 | **~6 min** |
 
-Demo mode is faster mainly because it loads a sample of the data, so the two times above are not a like-for-like comparison.
+Demo mode is faster mainly because it loads a sample of the data, so the two times above are not a like-for-like comparison. On the full dataset, the loader averages about 6 minutes, down from about 19 for the earlier version (same PC, same data).
 
 **What keeps the loader fast:**
 1. **Batch MongoDB writes** — Instead of 761K individual `update_one` calls, events are grouped by session in memory and pushed with a single `$push: { $each: [...] }` per session

@@ -196,7 +196,7 @@ The project comes with real-world-style data in CSV files (spreadsheet-like file
 > docker compose --profile reset up reset-db
 > docker compose up -d data-loader
 > ```
-> The full dataset takes ~20 minutes to load but provides ~1 million rows for deeper analysis and benchmarking.
+> The full dataset takes ~6 minutes to load but provides ~1 million rows for deeper analysis and benchmarking.
 >
 > **How we made it fast:** The loader uses three key optimizations:
 > 1. **Batch MongoDB writes** — Instead of 761K individual database calls, events are grouped by session and pushed all at once using `$push: { $each: [...] }` — one DB operation per session instead of per event.
