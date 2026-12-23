@@ -1,17 +1,6 @@
 import { useState, useEffect } from 'react'
 import * as api from '../api'
-
-const CATEGORY_ICONS = {
-  'Electronics': '⚡',
-  'Fashion': '👗',
-  'Beauty': '💄',
-  'Books': '📚',
-  'Home & Kitchen': '🏠',
-  'Sports': '⚽',
-  'Toys': '🎮',
-}
-
-const DEFAULT_ICON = '📦'
+import { categoryIcon } from '../categoryIcon'
 
 function getStockClass(qty) {
   if (qty >= 100) return 'stock-high'
@@ -131,7 +120,7 @@ export default function ProductList({ user, cartItems, addToCart }) {
         <>
           <div className="grid grid-4">
             {products.map(p => {
-              const icon = CATEGORY_ICONS[p.category] || DEFAULT_ICON
+              const icon = categoryIcon(p.category)
               const stockClass = getStockClass(p.stock_quantity)
               const inCartQty = cartMap[p.product_id] || 0
               return (

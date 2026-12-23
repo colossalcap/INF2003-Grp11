@@ -28,7 +28,6 @@ export default function Login({ onLogin }) {
       if (isRegister) {
         await api.register(username, email, password, displayName)
         setIsRegister(false)
-        setError('')
         alert('Registration successful! Please login.')
       } else {
         const data = await api.login(username, password)

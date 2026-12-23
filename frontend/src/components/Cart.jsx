@@ -1,17 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import * as api from '../api'
+import { categoryIcon } from '../categoryIcon'
 
 const EVENT_ICONS = {
   'page_view': '📄',
   'add_to_cart': '🛒',
   'checkout': '💳',
   'purchase': '✅',
-}
-
-const CATEGORY_ICONS = {
-  'Electronics': '⚡', 'Fashion': '👗', 'Beauty': '💄',
-  'Books': '📚', 'Home & Kitchen': '🏠', 'Sports': '⚽', 'Toys': '🎮',
 }
 
 export default function Cart({ user, cartItems, updateCartQuantity, removeFromCart, clearCart }) {
@@ -130,7 +126,7 @@ export default function Cart({ user, cartItems, updateCartQuantity, removeFromCa
               </thead>
               <tbody>
                 {cartItems.map(item => {
-                  const icon = CATEGORY_ICONS[item.category] || '📦'
+                  const icon = categoryIcon(item.category)
                   return (
                     <tr key={item.product_id}>
                       <td>

@@ -416,6 +416,7 @@ INF2003-Grp11/
 │       ├── main.jsx                ← Entry point
 │       ├── App.jsx                 ← Router + nav + auth state
 │       ├── api.js                  ← Axios HTTP client (all endpoints)
+│       ├── categoryIcon.js         ← Icon for each product category
 │       ├── index.css               ← Global styles
 │       └── components/
 │           ├── Login.jsx           ← Login/register forms
