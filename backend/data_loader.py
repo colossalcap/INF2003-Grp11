@@ -16,26 +16,27 @@ DEMO_MODE: Controlled by env var (from .env or docker-compose.yml).
   Full (~20m): 20K customers, 1.2K products, 33.6K orders, 761K events
 """
 
+import asyncio
+import os
 import re
 import uuid
-import asyncio
 from datetime import datetime
 from pathlib import Path
 from collections import defaultdict
 
 import pandas as pd
+from passlib.context import CryptContext
 
 from models.relational import (
     SessionLocal, engine, Base, Customer, Product, Order, OrderItem, User,
 )
 from models.nosql_schemas import ActionType
-from services.nosql_service import get_mongo_db, init_mongo_indexes
+from services.nosql_service import compute_all_session_stats, get_mongo_db, init_mongo_indexes
 
 # ============================================================
 # CONFIGURATION — Toggle demo mode for fast lecturer setup
 # Set DEMO_MODE env var (in .env or docker-compose) to "true" or "false"
 # ============================================================
-import os
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() in ("true", "1", "yes")
 
 # Row limits in demo mode (full dataset if DEMO_MODE=False)
@@ -45,9 +46,11 @@ DEMO_ORDERS = 3000          # Full: 33,580
 DEMO_CLICKSTREAM_EVENTS = 40000  # Full: 760,958
 DEMO_SESSIONS = 10000       # Full: 120,000
 
+
 def _nrows(demo_limit):
     """Return nrows for pd.read_csv based on DEMO_MODE."""
     return demo_limit if DEMO_MODE else None
+
 
 # Resolve data directory: backend/data_loader.py -> project_root/data/
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -68,7 +71,6 @@ def load_customers_postgres(batch_size: int = 1000):
     count = 0
 
     # Pre-compute the shared password hash (bcrypt is slow, do once!)
-    from passlib.context import CryptContext
     pwd_ctx = CryptContext(schemes=['bcrypt'], deprecated='auto')
     SHARED_PASSWORD_HASH = pwd_ctx.hash('password123')
 
@@ -182,7 +184,6 @@ def load_orders_postgres(batch_size: int = 500):
     count = 0
 
     # Pre-compute shared password hash
-    from passlib.context import CryptContext
     pwd_ctx = CryptContext(schemes=['bcrypt'], deprecated='auto')
     SHARED_HASH = pwd_ctx.hash('password123')
 
@@ -284,7 +285,7 @@ def load_orders_postgres(batch_size: int = 500):
 # ============================================================
 async def load_clickstream_to_mongo(batch_size: int = 5000):
     """
-    Load clickstream events from events.csv and sessions.csv into MongoDB.
+    Load clickstream events from clickstream_events.csv and sessions.csv into MongoDB.
     Uses the Bucket Pattern (user_sessions collection).
 
     OPTIMIZED: Uses $push with $each to batch all events per session
@@ -380,7 +381,6 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
 
         # Batch-write: one update_one per session with $push + $each
         event_count = 0
-        ops_count = 0
         sessions_processed = 0
 
         for session_id, events in session_events.items():
@@ -399,7 +399,6 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
             )
 
             event_count += n
-            ops_count += 1
             sessions_processed += 1
 
             if sessions_processed % batch_size == 0:
@@ -408,7 +407,6 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
         print(f"[OK] Loaded {event_count} clickstream events across {sessions_processed} sessions.", flush=True)
 
         print("  Computing pre-aggregated session_stats (Computed Pattern)...", flush=True)
-        from services.nosql_service import compute_all_session_stats
         stats_count = await compute_all_session_stats()
         print(f"[OK] Populated session_stats for {stats_count} sessions.", flush=True)
         total_count += event_count

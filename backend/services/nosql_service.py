@@ -87,13 +87,12 @@ async def track_clickstream_event(
     """
     db = await get_mongo_db()
 
+    now = datetime.utcnow()
     event = {
         "action_type": action_type.value,
         "product_id": product_id,
-        "timestamp": datetime.utcnow(),
+        "timestamp": now,
     }
-
-    now = datetime.utcnow()
 
     result = await db.user_sessions.update_one(
         {"customer_id": customer_id, "session_id": session_id},
@@ -163,68 +162,40 @@ async def compute_funnel_metrics() -> List[dict]:
     """
     db = await get_mongo_db()
 
+    # ActionType lists the stages in funnel order
+    stages = [action.value for action in ActionType]
     pipeline = [
         {"$unwind": "$events"},
         {
             "$facet": {
-                "page_views": [
-                    {"$match": {"events.action_type": ActionType.PAGE_VIEW.value}},
+                stage: [
+                    {"$match": {"events.action_type": stage}},
                     {"$group": {"_id": "$session_id"}},
                     {"$count": "count"},
-                ],
-                "add_to_cart": [
-                    {"$match": {"events.action_type": ActionType.ADD_TO_CART.value}},
-                    {"$group": {"_id": "$session_id"}},
-                    {"$count": "count"},
-                ],
-                "checkouts": [
-                    {"$match": {"events.action_type": ActionType.CHECKOUT.value}},
-                    {"$group": {"_id": "$session_id"}},
-                    {"$count": "count"},
-                ],
-                "purchases": [
-                    {"$match": {"events.action_type": ActionType.PURCHASE.value}},
-                    {"$group": {"_id": "$session_id"}},
-                    {"$count": "count"},
-                ],
+                ]
+                for stage in stages
             }
         },
     ]
+    [facet] = await db.user_sessions.aggregate(pipeline).to_list(length=1)
 
-    result = await db.user_sessions.aggregate(pipeline).to_list(length=1)
-
-    if not result:
-        return []
-
-    facet = result[0]
-    metrics = []
-
-    # Map facet keys to stage names
-    key_map = {
-        "page_views": "page_view",
-        "add_to_cart": "add_to_cart",
-        "checkouts": "checkout",
-        "purchases": "purchase",
-    }
-
-    total_sessions = (facet.get("page_views", [{}])[0].get("count", 1) if facet.get("page_views") else 1)
-
-    for facet_key, stage_name in key_map.items():
-        count = facet.get(facet_key, [{}])[0].get("count", 0) if facet.get(facet_key) else 0
-        rate = round((count / total_sessions) * 100, 2) if total_sessions > 0 else 0
-        metrics.append({
-            "stage": stage_name,
+    # $count returns no document at all when nothing matched
+    counts = {stage: facet[stage][0]["count"] if facet[stage] else 0 for stage in stages}
+    total_sessions = counts[ActionType.PAGE_VIEW.value] or 1
+    metrics = [
+        {
+            "stage": stage,
             "count": count,
-            "conversion_rate": rate,
-        })
+            "conversion_rate": round(count / total_sessions * 100, 2),
+        }
+        for stage, count in counts.items()
+    ]
 
     # Cache funnel metrics
     await db.funnel_metrics.delete_many({})
-    if metrics:
-        docs = [
-            {**m, "computed_at": datetime.utcnow()} for m in metrics
-        ]
-        await db.funnel_metrics.insert_many(docs)
+    await db.funnel_metrics.insert_many(
+        [{**m, "computed_at": datetime.utcnow()} for m in metrics]
+    )
 
     return metrics
 
@@ -265,21 +236,16 @@ async def detect_cart_abandonment() -> List[dict]:
         {"$limit": 20},
     ]
 
-    try:
-        results = await db.user_sessions.aggregate(pipeline).to_list(length=20)
-
-        return [
-            {
-                "session_id": r["_id"],
-                "customer_id": r.get("customer_id", "unknown"),
-                "event_count": r.get("event_count", 0),
-                "last_activity": r["last_event"].isoformat() if r.get("last_event") else None,
-            }
-            for r in results
-        ]
-    except Exception as e:
-        print(f"[WARN] Cart abandonment query error: {e}")
-        return []
+    results = await db.user_sessions.aggregate(pipeline).to_list(length=20)
+    return [
+        {
+            "session_id": r["_id"],
+            "customer_id": r.get("customer_id", "unknown"),
+            "event_count": r.get("event_count", 0),
+            "last_activity": r["last_event"].isoformat() if r.get("last_event") else None,
+        }
+        for r in results
+    ]
 
 
 # ------------------------------------------------------------
@@ -289,17 +255,16 @@ async def update_session_stats(
     customer_id: str,
     session_id: str,
     action_type: ActionType,
-    event_time: Optional[datetime] = None,
-) -> dict:
+    event_time: datetime,
+):
     """
     Computed Pattern: Pre-aggregate session summaries at write time.
     Updates event counts by type and first/last timestamps in session_stats
     to avoid recomputing summaries on read.
     """
     db = await get_mongo_db()
-    now = event_time or datetime.utcnow()
 
-    result = await db.session_stats.update_one(
+    await db.session_stats.update_one(
         {"session_id": session_id},
         {
             "$inc": {
@@ -308,28 +273,14 @@ async def update_session_stats(
             },
             "$set": {
                 "customer_id": customer_id,
-                "last_event_time": now,
+                "last_event_time": event_time,
             },
             "$setOnInsert": {
-                "first_event_time": now,
+                "first_event_time": event_time,
             },
         },
         upsert=True,
     )
-    return {
-        "matched": result.matched_count,
-        "modified": result.modified_count,
-        "upserted_id": str(result.upserted_id) if result.upserted_id else None,
-    }
-
-
-async def get_session_stats(session_id: str) -> Optional[dict]:
-    """
-    Computed Pattern: Fast O(1) retrieval of pre-aggregated session stats
-    without recomputing or scanning user_sessions events.
-    """
-    db = await get_mongo_db()
-    return await db.session_stats.find_one({"session_id": session_id}, {"_id": 0})
 
 
 async def compute_all_session_stats() -> int:
