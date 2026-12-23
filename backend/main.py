@@ -34,7 +34,9 @@ API ROUTERS:
 """
 
 # ── Imports ─────────────────────────────────────────────────
+import asyncio
 from contextlib import asynccontextmanager
+from typing import Awaitable
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -42,8 +44,11 @@ from sqlalchemy import text
 
 from models.relational import Base, engine, SessionLocal
 from services.sync_service import start_outbox_processor, stop_outbox_processor
-from services.nosql_service import init_mongo_indexes
+from services.nosql_service import get_mongo_db, init_mongo_indexes
 from api import auth, products, cart, orders, analytics
+
+# Both pings together must finish within Docker's 5 second health check limit
+HEALTH_CHECK_TIMEOUT_SECONDS = 2
 
 
 @asynccontextmanager
@@ -120,19 +125,28 @@ async def root():
     }
 
 
+def _ping_postgres():
+    with SessionLocal() as db:
+        db.execute(text("SELECT 1"))
+
+
+async def _ping_mongo():
+    db = await get_mongo_db()
+    await db.command("ping")
+
+
+async def _health_status(ping: Awaitable) -> str:
+    try:
+        await asyncio.wait_for(ping, timeout=HEALTH_CHECK_TIMEOUT_SECONDS)
+        return "healthy"
+    except Exception:
+        return "unhealthy"
+
+
 @app.get("/api/health")
 async def health_check():
     """Detailed health check for Docker monitoring."""
-    try:
-        # Check PostgreSQL
-        db = SessionLocal()
-        db.execute(text("SELECT 1"))
-        db.close()
-        pg_status = "healthy"
-    except Exception:
-        pg_status = "unhealthy"
-
     return {
-        "postgres": pg_status,
-        "mongodb": "healthy",  # Assumes connection was successful at startup
+        "postgres": await _health_status(asyncio.to_thread(_ping_postgres)),
+        "mongodb": await _health_status(_ping_mongo()),
     }
