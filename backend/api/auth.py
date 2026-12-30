@@ -10,7 +10,7 @@ SECURITY:
   - JWT with configurable expiry (default 60 min)
   - Role-based access: customer vs admin
   - OAuth2PasswordBearer token flow
-  - Sub claim as string (python-jose rejects integer sub values)
+  - Sub claim as string (the JWT standard requires it)
 
 ENDPOINTS:
   POST /api/auth/register — Create account → bcrypt hash → PG users table
@@ -21,9 +21,9 @@ ENDPOINTS:
 from datetime import datetime, timedelta
 from typing import Optional
 
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from jose import JWTError, jwt
 from passlib.context import CryptContext
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import IntegrityError
@@ -68,7 +68,7 @@ class TokenResponse(BaseModel):
 def create_access_token(user_id: int) -> str:
     """Create a JWT access token."""
     claims = {
-        "sub": str(user_id),  # python-jose only accepts a string
+        "sub": str(user_id),  # the JWT standard requires a string
         "exp": datetime.utcnow() + timedelta(minutes=settings.JWT_EXPIRE_MINUTES),
     }
     return jwt.encode(claims, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
@@ -103,7 +103,7 @@ def get_current_user(
         if sub is None:
             raise credentials_exception
         user_id = int(sub)
-    except (JWTError, ValueError):
+    except (jwt.PyJWTError, ValueError):
         raise credentials_exception
 
     user = db.query(User).filter(User.user_id == user_id).first()

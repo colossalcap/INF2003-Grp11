@@ -2,7 +2,7 @@
 # INF2003 Group 11 — E-Commerce Analytics
 
 # Web Framework
-fastapi==0.109.0
+fastapi==0.170.5
 uvicorn[standard]==0.27.0
 
 # Relational Database (PostgreSQL)
@@ -10,27 +10,27 @@ sqlalchemy==2.0.25
 psycopg2-binary==2.9.9
 
 # NoSQL Database (MongoDB)
-motor==3.3.2    # Async MongoDB driver
-pymongo==4.6.1
+motor==3.7.1    # Async MongoDB driver
+pymongo==4.20.3
 
 # Authentication
-python-jose[cryptography]==3.3.0
+pyjwt==2.15.1
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
-python-multipart==0.0.6
+python-multipart==0.0.37
 
 # Data Processing
 pandas==2.2.0
 numpy==1.26.3
 
 # Validation
-pydantic[email]==2.6.0
+pydantic==2.14.4
 
-# HTTP Client (for benchmark)
+# HTTP Client (for the test suite)
 httpx==0.26.0
 
 # Benchmarking & Plotting
 matplotlib==3.8.2
 
 # Environment
-python-dotenv==1.0.0
+python-dotenv==1.2.5
