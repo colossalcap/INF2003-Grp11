@@ -1,12 +1,12 @@
 # ═══════════════════════════════════════════════════════════
-# Stage 1: Install dependencies (cached unless package.json changes)
+# Stage 1: Install dependencies (cached unless the packages change)
 # ═══════════════════════════════════════════════════════════
 FROM node:20-alpine AS deps
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 # ═══════════════════════════════════════════════════════════
 # Stage 2: Runtime (with pre-installed node_modules + source)
