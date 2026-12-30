@@ -2,9 +2,10 @@
 ============================================================
 INF2003 Group 11 — Performance Benchmarking Script
 Benchmarks:
-  1. Bulk insert 100k clickstream events into MongoDB
+  1. Bulk insert 10k clickstream events into MongoDB
   2. Concurrent hotspot inventory updates on PostgreSQL
-  3. Complex JOIN query (5 tables) vs MongoDB aggregation
+  3. Complex JOIN query (4 tables) vs MongoDB aggregation
+The benchmark sessions and the changed stock level are put back afterwards.
 Generates matplotlib bar chart saved to plots/benchmark_results.png
 ============================================================
 """
@@ -33,9 +34,9 @@ PLOTS_DIR.mkdir(exist_ok=True)
 
 
 # ============================================================
-# BENCHMARK 1: Bulk Insert 100k Clickstream Events -> MongoDB
+# BENCHMARK 1: Bulk Insert Clickstream Events -> MongoDB
 # ============================================================
-async def benchmark_mongo_bulk_insert(n_events: int = 100_000):
+async def benchmark_mongo_bulk_insert(n_events: int = 10_000):
     """
     Measure time to insert N clickstream events into MongoDB
     using the Bucket Pattern (updateOne with $push).
@@ -75,6 +76,12 @@ async def benchmark_mongo_bulk_insert(n_events: int = 100_000):
 
     print(f"  ✅ Completed in {elapsed:.2f}s ({ops_per_sec:,.0f} ops/sec)")
 
+    # Remove the benchmark sessions so they don't count in the analytics
+    db = await get_mongo_db()
+    bench_sessions = {"session_id": {"$regex": "^bench_session_"}}
+    await db.user_sessions.delete_many(bench_sessions)
+    await db.session_stats.delete_many(bench_sessions)
+
     return {
         "name": f"MongoDB Bulk Insert\n({n_events:,} events, Bucket Pattern)",
         "time_seconds": round(elapsed, 2),
@@ -102,9 +109,9 @@ def hotspot_update_worker(product_id: str, iterations: int):
         db.close()
 
 
-def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int = 20):
+def benchmark_postgres_hotspot(n_threads: int = 20, iterations_per_thread: int = 10):
     """
-    Simulate 1,000 rapid UPDATEs on a single product in PostgreSQL
+    Simulate rapid concurrent UPDATEs on a single product in PostgreSQL
     across multiple threads. Measures transactions per second under contention.
     """
     print("\n📊 Benchmark 2: Concurrent hotspot updates on PostgreSQL...")
@@ -114,6 +121,7 @@ def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int =
     db = SessionLocal()
     product = db.query(Product).first()
     if product:
+        original_stock = product.stock_quantity
         product.stock_quantity = 100_000  # Set high stock
         db.commit()
         product_id = product.product_id
@@ -138,6 +146,11 @@ def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int =
         t.join()
 
     elapsed = time.perf_counter() - start
+
+    with SessionLocal() as db:
+        db.get(Product, product_id).stock_quantity = original_stock
+        db.commit()
+
     total_ops = n_threads * iterations_per_thread
     ops_per_sec = total_ops / elapsed if elapsed > 0 else 0
 
@@ -151,14 +164,14 @@ def benchmark_postgres_hotspot(n_threads: int = 50, iterations_per_thread: int =
 
 
 # ============================================================
-# BENCHMARK 3: Complex JOIN Query (5 tables) — PostgreSQL
+# BENCHMARK 3: Complex JOIN Query (4 tables) — PostgreSQL
 # ============================================================
 def benchmark_complex_join_postgres():
     """
-    Execute a 5-table JOIN query on PostgreSQL and measure execution time.
+    Execute a 4-table JOIN query on PostgreSQL and measure execution time.
     Joins: orders -> customers -> order_items -> products.
     """
-    print("\n📊 Benchmark 3: Complex 5-table JOIN query on PostgreSQL...")
+    print("\n📊 Benchmark 3: Complex 4-table JOIN query on PostgreSQL...")
 
     query = text("""
         SELECT
@@ -196,7 +209,7 @@ def benchmark_complex_join_postgres():
     print(f"  ✅ Fetched {len(rows)} rows in {elapsed:.4f}s")
 
     return {
-        "name": "PostgreSQL 5-Table JOIN\n(orders+customers+items+products)",
+        "name": "PostgreSQL 4-Table JOIN\n(orders+customers+items+products)",
         "time_seconds": round(elapsed, 4),
         "rows_returned": len(rows),
     }
@@ -208,7 +221,7 @@ def benchmark_complex_join_postgres():
 async def benchmark_complex_aggregation_mongo():
     """
     MongoDB aggregation pipeline as NoSQL equivalent.
-    Demonstrates structural difference: no JOINs, uses $lookup.
+    Demonstrates structural difference: events are embedded, so no JOIN is needed.
     """
     print("\n📊 Benchmark 3b: MongoDB aggregation pipeline...")
 
@@ -305,12 +318,12 @@ async def run_all_benchmarks():
 
     results = []
 
-    # Benchmark 1: MongoDB bulk insert (reduced for practicality)
-    mongo_result = await benchmark_mongo_bulk_insert(n_events=10_000)
+    # Benchmark 1: MongoDB bulk insert
+    mongo_result = await benchmark_mongo_bulk_insert()
     results.append(mongo_result)
 
     # Benchmark 2: PostgreSQL hotspot updates
-    pg_result = benchmark_postgres_hotspot(n_threads=20, iterations_per_thread=10)
+    pg_result = benchmark_postgres_hotspot()
     results.append(pg_result)
 
     # Benchmark 3: Complex JOIN PostgreSQL
