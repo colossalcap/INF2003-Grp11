@@ -27,6 +27,23 @@ jobs:
       - name: Run the test suite
         run: docker exec ecommerce-backend python tests/test_suite.py
 
+      - name: Run the benchmarks
+        run: docker exec ecommerce-backend python benchmark/benchmark_runner.py
+
+      - name: Check that a second start does not load the data twice
+        run: |
+          count() { docker exec ecommerce-postgres psql -U ecommerce_user -d ecommerce_db -tAc "SELECT (SELECT count(*) FROM customers), (SELECT count(*) FROM orders)"; }
+          before=$(count)
+          docker start -a ecommerce-data-loader
+          after=$(count)
+          echo "before: $before, after: $after"
+          test "$before" = "$after"
+
+      - name: Reset the databases and load again
+        run: |
+          docker compose --profile reset run --rm reset-db
+          docker start -a ecommerce-data-loader
+
       - name: Show the logs if something failed
         if: failure()
         run: docker compose logs --tail 100
@@ -43,5 +60,5 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 20
-      - run: npm install
+      - run: npm ci
       - run: npm run build
