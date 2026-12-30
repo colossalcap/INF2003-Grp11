@@ -71,7 +71,7 @@ export default function AdminDashboard({ user }) {
         </div>
         <div className="stat-card" style={{ '--stat-color': 'var(--success)' }}>
           <div className="stat-value" style={{ color: 'var(--success)' }}>{funnel[0]?.count?.toLocaleString() || '—'}</div>
-          <div className="stat-label">Page Views</div>
+          <div className="stat-label">Sessions with a Page View</div>
         </div>
         <div className="stat-card">
           <div className="stat-value" style={{ color: 'var(--warning)' }}>{alerts.length}</div>
