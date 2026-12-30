@@ -79,7 +79,7 @@ docker compose up -d data-loader
 
 | Mode | Customers | Orders | Browsing events | Sessions | Load time |
 |---|---|---|---|---|---|
-| Sample (default) | 2,000 | 3,000 | 40,000 | 10,000 | about 1.5 min |
+| Sample (default) | about 4,500 | 3,000 | 40,000 | 10,000 | about 1.5 min |
 | Full | 20,000 | 33,580 | 760,958 | 120,000 | about 6 min |
 
 The full load took about 19 minutes in an earlier version (same PC, same data). Most of the saving comes from grouping events by session and writing each group to MongoDB in one call.
