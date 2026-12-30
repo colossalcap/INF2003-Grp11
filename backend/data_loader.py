@@ -13,12 +13,13 @@ PERFORMANCE OPTIMIZATIONS:
 
 DEMO_MODE: Controlled by env var (from .env or docker-compose.yml).
   Demo (~1.5m): 2K customers, 1.2K products, 3K orders, 40K events
-  Full (~20m): 20K customers, 1.2K products, 33.6K orders, 761K events
+  Full (~6m):  20K customers, 1.2K products, 33.6K orders, 761K events
 """
 
 import asyncio
 import os
 import re
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -26,7 +27,9 @@ from collections import defaultdict
 
 import pandas as pd
 from passlib.context import CryptContext
+from pymongo import MongoClient
 
+from config import settings
 from models.relational import (
     SessionLocal, engine, Base, Customer, Product, Order, OrderItem, User,
 )
@@ -417,6 +420,20 @@ async def load_clickstream_to_mongo(batch_size: int = 5000):
 # ============================================================
 # Main Loader
 # ============================================================
+def customers_loaded() -> bool:
+    """The loader starts with the customers, and user_1 is the first of them."""
+    with SessionLocal() as db:
+        return db.query(User).filter_by(username="user_1").first() is not None
+
+
+def load_finished() -> bool:
+    """The loader ends with session_stats, so look for a session from the events file there."""
+    first_event = pd.read_csv(DATA_DIR / "clickstream_events.csv", nrows=1, dtype=str)
+    with MongoClient(settings.MONGO_URI) as client:
+        stats = client[settings.MONGO_DB].session_stats
+        return stats.find_one({"session_id": first_event["session_id"][0]}) is not None
+
+
 def run_data_loader():
     """Run the full data ingestion pipeline."""
     mode_str = "DEMO MODE (fast)" if DEMO_MODE else "FULL DATASET (slow)"
@@ -428,6 +445,13 @@ def run_data_loader():
     print("\n--- Initializing PostgreSQL tables ---", flush=True)
     Base.metadata.create_all(bind=engine)
     print("[OK] Tables ensured.", flush=True)
+
+    # Loading twice would duplicate the customers, orders and events
+    if customers_loaded():
+        if load_finished():
+            print("[OK] The data is already loaded. Reset the databases first to load it again.", flush=True)
+            return
+        sys.exit("[ERROR] An earlier load did not finish. Reset the databases, then load again.")
 
     print("\n--- PostgreSQL: Customers ---", flush=True)
     load_customers_postgres()

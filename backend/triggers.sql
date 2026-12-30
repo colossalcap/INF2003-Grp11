@@ -59,6 +59,25 @@ CREATE TABLE IF NOT EXISTS outbox (
     processed       BOOLEAN DEFAULT FALSE
 );
 
+CREATE TABLE IF NOT EXISTS alerts (
+    alert_id        SERIAL PRIMARY KEY,
+    customer_id     VARCHAR(255) NOT NULL,
+    message         TEXT NOT NULL,
+    alert_type      VARCHAR(50) DEFAULT 'fraud',
+    created_at      TIMESTAMP DEFAULT NOW(),
+    acknowledged    BOOLEAN DEFAULT FALSE
+);
+
+-- Same names as the indexes in models/relational.py. The ORM skips tables
+-- that already exist, so without these a new database would have no indexes.
+CREATE INDEX IF NOT EXISTS ix_customers_user_id ON customers(user_id);
+CREATE INDEX IF NOT EXISTS ix_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS ix_orders_customer_id ON orders(customer_id);
+CREATE INDEX IF NOT EXISTS ix_order_items_order_id ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS ix_outbox_event_type ON outbox(event_type);
+CREATE INDEX IF NOT EXISTS ix_outbox_processed ON outbox(processed);
+CREATE INDEX IF NOT EXISTS ix_alerts_customer_id ON alerts(customer_id);
+
 -- ============================================================
 -- 1. ORDER AUDIT LOG TABLE (required for Audit Trigger)
 -- ============================================================
@@ -72,7 +91,7 @@ CREATE TABLE IF NOT EXISTS order_audit_log (
     changed_at      TIMESTAMP DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_audit_order_id ON order_audit_log(order_id);
+CREATE INDEX IF NOT EXISTS ix_order_audit_log_order_id ON order_audit_log(order_id);
 
 -- ============================================================
 -- 2. STOCK CHECK TRIGGER (BEFORE INSERT on order_items)
