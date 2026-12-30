@@ -15,8 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Start the databases, API and data loader
-        run: docker compose up -d --build backend data-loader
+      - name: Start the databases, API and data loader with the sample settings
+        run: |
+          cp .env.example .env
+          docker compose up -d --build backend data-loader
 
       - name: Wait for the sample data to load
         run: |

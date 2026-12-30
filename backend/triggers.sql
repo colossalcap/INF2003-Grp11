@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 
 -- Same names as the indexes in models/relational.py. The ORM skips tables
--- that already exist, so without these a new database would have no indexes.
+-- that already exist, so a new database would not get these indexes from it.
 CREATE INDEX IF NOT EXISTS ix_customers_user_id ON customers(user_id);
 CREATE INDEX IF NOT EXISTS ix_products_category ON products(category);
 CREATE INDEX IF NOT EXISTS ix_orders_customer_id ON orders(customer_id);
