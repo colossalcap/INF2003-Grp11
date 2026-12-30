@@ -1,3 +1,10 @@
+# Database addresses inside the Docker network, shared by every backend container.
+# The URLs in .env point at localhost and are only for running without Docker.
+x-database-env: &database-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:-ecommerce_user}:${POSTGRES_PASSWORD:-ecommerce_pass}@postgres:5432/${POSTGRES_DB:-ecommerce_db}
+  MONGO_URI: mongodb://mongodb:27017
+  MONGO_DB: ${MONGO_DB:-ecommerce_nosql}
+
 services:
   # ============================================================
   # PostgreSQL — Relational Database (ACID)
@@ -15,7 +22,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/triggers.sql:/docker-entrypoint-initdb.d/01_triggers.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecommerce_user -d ecommerce_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -47,14 +54,14 @@ services:
       dockerfile: Dockerfile
     container_name: ecommerce-backend
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://ecommerce_user:ecommerce_pass@postgres:5432/ecommerce_db}
-      MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017}
-      MONGO_DB: ${MONGO_DB:-ecommerce_nosql}
+      <<: *database-env
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-this-to-a-random-secret-key}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_EXPIRE_MINUTES: "${JWT_EXPIRE_MINUTES:-60}"
       FRAUD_EVENT_THRESHOLD: "${FRAUD_EVENT_THRESHOLD:-10}"
       FRAUD_TIME_WINDOW_SECONDS: "${FRAUD_TIME_WINDOW_SECONDS:-60}"
+      OUTBOX_POLL_INTERVAL: "${OUTBOX_POLL_INTERVAL:-5}"
+      DEBUG: "${DEBUG:-false}"
     ports:
       - "8000:8000"
     depends_on:
@@ -97,8 +104,8 @@ services:
 
   # ============================================================
   # Data Loader — One-shot service that loads CSV data into
-  # both databases, then exits. Comment this out after the
-  # first run if you don't need fresh data every time.
+  # both databases, then exits. Later starts skip the load
+  # because the data is already there.
   # ============================================================
   data-loader:
     build:
@@ -106,9 +113,7 @@ services:
       dockerfile: Dockerfile
     container_name: ecommerce-data-loader
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://ecommerce_user:ecommerce_pass@postgres:5432/ecommerce_db}
-      MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017}
-      MONGO_DB: ${MONGO_DB:-ecommerce_nosql}
+      <<: *database-env
       PYTHONUNBUFFERED: "1"
       DEMO_MODE: ${DEMO_MODE:-true}
     depends_on:
@@ -135,9 +140,7 @@ services:
     profiles:
       - reset
     environment:
-      DATABASE_URL: postgresql://ecommerce_user:ecommerce_pass@postgres:5432/ecommerce_db
-      MONGO_URI: mongodb://mongodb:27017
-      MONGO_DB: ecommerce_nosql
+      <<: *database-env
     depends_on:
       postgres:
         condition: service_healthy
