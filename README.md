@@ -1,498 +1,249 @@
-# 🛒 INF2003 Group 11 — E-Commerce Clickstream & Transaction Analytics
+# E-Commerce Clickstream and Transaction Analytics
 
-<div align="center">
+[![Tests](https://github.com/colossalcap/INF2003-Grp11/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/colossalcap/INF2003-Grp11/actions/workflows/tests.yml)
 
-**Dual-Database Analytics Platform — PostgreSQL (ACID) + MongoDB (BASE)**
+An online store with an analytics dashboard, built on two databases. PostgreSQL handles orders and stock, where every number has to be right. MongoDB handles browsing activity, where there are far more records and speed matters more.
 
-[![Tests](https://img.shields.io/badge/tests-161%2F161%20passed-brightgreen)](#-test-suite)
-[![Docker](https://img.shields.io/badge/docker-5%20containers-blue)](https://www.docker.com/)
-[![Python](https://img.shields.io/badge/python-3.11+-yellow)](https://www.python.org/)
-[![React](https://img.shields.io/badge/react-18+-61dafb)](https://react.dev/)
-[![INF2003](https://img.shields.io/badge/module-INF2003%20SIT-red)]()
+The project comes with about one million rows of sample data and starts with a single command.
 
-**Group 11 — Team Hanzalians** · Singapore Institute of Technology · July 2026
+![Admin dashboard showing customer segments](docs/screenshots/dashboard.png)
 
-</div>
+**Built with:** PostgreSQL 15, MongoDB 7, Python 3.11 (FastAPI, SQLAlchemy, Motor), React 18 (Vite, Recharts) and Docker Compose.
 
----
+Group project for INF2003 Database Design & Implementation, Singapore Institute of Technology, July 2026.
 
-## 📖 Documentation Map
+## Contents
 
-| Document | Audience | Purpose |
-|----------|----------|---------|
-| **`README.md`** (this file) | Developers & Evaluators | Technical overview, API reference, architecture |
-| **`walkthrough.md`** | Everyone (no coding knowledge needed) | Friendly guide with glossary, analogies, step-by-step instructions |
-| **`DOCKER_TROUBLESHOOTING.md`** | Anyone debugging setup issues | 12+ common Docker problems with diagnostic commands and fixes |
-| **`docs/`** | Database Designers | ER diagrams — PostgreSQL (8 tables), MongoDB (4 collections), combined |
+- [What it does](#what-it-does)
+- [Quick start](#quick-start)
+- [How it works](#how-it-works)
+- [Database design](#database-design)
+- [API](#api)
+- [Tests and benchmarks](#tests-and-benchmarks)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Troubleshooting](#troubleshooting)
+- [Team](#team)
 
-> **New to this project?** Start with [`walkthrough.md`](walkthrough.md). **Docker issues?** See [`DOCKER_TROUBLESHOOTING.md`](DOCKER_TROUBLESHOOTING.md).
+## What it does
 
----
+**For shoppers:** browse, search and filter 1,197 products, fill a cart and place orders. Stock is checked and deducted in the same transaction as the order, so an item can't be oversold.
 
-## 🚀 Quick Start
+**For admins:** a dashboard that answers common business questions.
 
-### Prerequisites
-- [Docker Desktop](https://www.docker.com/products/docker-desktop) (includes Docker Compose)
-- **Troubleshooting:** If you run into issues, check [`DOCKER_TROUBLESHOOTING.md`](DOCKER_TROUBLESHOOTING.md) first — it covers port conflicts, WSL2 setup, memory limits, permission issues, and more.
+| Question | Analysis | Database |
+|---|---|---|
+| Who are the best customers? | RFM segmentation (recency, frequency, monetary value) | PostgreSQL |
+| Which products sell together? | Market basket analysis | PostgreSQL |
+| What sells most? | Top products and sales by category | PostgreSQL |
+| Where do visitors drop out? | Funnel from page view to purchase | MongoDB |
+| Is anyone behaving suspiciously? | Alert after 10 cart additions in 60 seconds without a purchase | Both |
 
-### One Command
+| Product catalogue | Conversion funnel |
+|---|---|
+| ![Product catalogue](docs/screenshots/products.png) | ![Conversion funnel](docs/screenshots/funnel.png) |
+
+## Quick start
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop). Everything else runs in containers.
 
 ```bash
+git clone https://github.com/colossalcap/INF2003-Grp11.git
 cd INF2003-Grp11
 docker compose up
 ```
 
-This starts all 5 containers:
+The first start builds the images and loads a sample of the data, which takes about 1.5 minutes once the images are ready. When `ecommerce-data-loader` has exited, open:
 
-| Container | Technology | Port | Purpose |
-|-----------|-----------|------|---------|
-| `ecommerce-postgres` | PostgreSQL 15 | `5432` | ACID transactions — orders, inventory, customers |
-| `ecommerce-mongodb` | MongoDB 7 | `27017` | BASE analytics — clickstream, sessions, funnel |
-| `ecommerce-backend` | FastAPI (Python 3.11) | `8000` | REST API + Swagger docs |
-| `ecommerce-frontend` | React (Vite) | `3000` | Product catalog, cart, admin dashboard |
-| `ecommerce-data-loader` | Python (one-shot) | — | Auto-loads CSV data into both databases, then exits |
+| Address | What it is |
+|---|---|
+| http://localhost:3000 | The store and dashboard |
+| http://localhost:8000/docs | Interactive API documentation |
 
-> **The data loader runs automatically on first start!** By default it runs in **demo mode** (~1.5 min) loading 2K customers, 1.2K products, 3K orders, and 40K clickstream events — enough to demonstrate ALL features. To load the full ~1M-row dataset, set `DEMO_MODE=false` in `.env`, then reset and reload:
-> ```bash
-> docker compose --profile reset up reset-db && docker compose up -d data-loader
-> ```
-> To skip the data loader on subsequent runs, comment out the `data-loader` section in `docker-compose.yml`.
+Log in as `user_1` with the password `password123` to see the admin dashboard. `user_2`, `user_3` and so on are ordinary customers with the same password, or you can register your own account.
 
-### Dataset Sources
-
-| Dataset | Kaggle Link | Records Used |
-|---------|------------|-------------|
-| E-commerce Clickstream and Transaction Dataset | [waqi786](https://www.kaggle.com/datasets/waqi786/e-commerce-clickstream-and-transaction-dataset) | ~200,000 events |
-| Synthetic E-commerce Transactions + Clickstream 2020–2025 | [wafaaelhusseini](https://www.kaggle.com/datasets/wafaaelhusseini/e-commerce-transactions-clickstream) | ~75,000 transactions |
-
-Combined into 6 CSV files in `data/`: `customers.csv`, `products.csv`, `orders.csv`, `order_items.csv`, `clickstream_events.csv`, `sessions.csv` — totaling ~995,000 rows (~1 million).
-
-### ⚡ Data Loader Performance
-
-| Mode | Customers | Products | Orders | Clickstream Events | Sessions | Load Time |
-|------|-----------|----------|--------|--------------------|----------|-----------|
-| **Demo** (default) | 2,000 | 1,197 | 3,000 | 40,000 | 10,000 | **~1.5 min** |
-| **Full** | 20,000 | 1,197 | 33,580 | 760,958 | 120,000 | **~6 min** |
-
-Demo mode is faster mainly because it loads a sample of the data, so the two times above are not a like-for-like comparison. On the full dataset, the loader averages about 6 minutes, down from about 19 for the earlier version (same PC, same data).
-
-**What keeps the loader fast:**
-1. **Batch MongoDB writes** — Instead of 761K individual `update_one` calls, events are grouped by session in memory and pushed with a single `$push: { $each: [...] }` per session
-2. **Sampling with `nrows`** — CSV files are read with `pd.read_csv(nrows=N)` instead of loading all rows then filtering
-3. **Bulk session inserts** — 10K sessions inserted via `insert_many(ordered=False)` instead of individual upserts
-4. **Shared bcrypt hash** — Password hash computed once outside the loop (saves ~83 minutes on full dataset)
-
-Switch between demo and full mode with the `DEMO_MODE` variable in `.env` (default: `true`).
-
-### Load Sample Data (Manual — only if you skipped the auto-loader)
+To make another account an admin:
 
 ```bash
-docker exec -it ecommerce-backend python data_loader.py
+docker exec ecommerce-backend python promote_admin.py <username>
 ```
 
-### Access the Application
+### Load the full dataset
 
-| URL | What |
-|-----|------|
-| http://localhost:3000 | **Frontend** — browse products, manage cart, view analytics |
-| http://localhost:8000/docs | **Swagger UI** — interactive API documentation |
-| http://localhost:8000/ | **API root** — health check |
-
-### 🔑 Default Credentials
-
-| Role | Username | Password | How to get |
-|------|----------|----------|------------|
-| **Admin** | `user_1` | `password123` | Pre-configured: the first data-loader account is automatically an admin |
-| **Admin** | Any account | — | Register any account, then promote: `docker exec ecommerce-backend python promote_admin.py <username>` |
-| **Customer** | Register at `/login` | — | Create your own account |
-| **Legacy** | `user_2`, `user_3`, … | `password123` | From data loader (customer role) |
-
-> 💡 **`user_1` is already an admin!** Other legacy accounts (`user_2`, `user_3`, …) have the **customer** role. To grant admin to any account, use the promotion command above.
-
-### 🔄 Reset Databases (Fresh Start)
-
-Wipe all data and start clean — useful for demos or troubleshooting:
+Copy `.env.example` to `.env`, set `DEMO_MODE=false`, then reset the databases and load again:
 
 ```bash
-# 1. Stop everything
-docker compose down
-
-# 2. Wipe both databases
 docker compose --profile reset up reset-db
+docker compose up -d data-loader
+```
 
-# 3. Start fresh (auto-loads data)
+| Mode | Customers | Orders | Browsing events | Sessions | Load time |
+|---|---|---|---|---|---|
+| Sample (default) | 2,000 | 3,000 | 40,000 | 10,000 | about 1.5 min |
+| Full | 20,000 | 33,580 | 760,958 | 120,000 | about 6 min |
+
+The full load took about 19 minutes in an earlier version (same PC, same data). Most of the saving comes from grouping events by session and writing each group to MongoDB in one call.
+
+### Start again with empty databases
+
+The loader only runs on empty databases, so your data survives a restart. To wipe everything and reload:
+
+```bash
+docker compose --profile reset up reset-db
 docker compose up
 ```
 
-Or as a one-liner:
-```bash
-docker compose down && docker compose --profile reset up reset-db && docker compose up
+MongoDB deletes browsing sessions 30 days after they were loaded. If the funnel looks empty, reset and load again.
+
+## How it works
+
+```mermaid
+flowchart TD
+    UI["React website<br/>port 3000"] -->|"REST with JWT login"| API["FastAPI backend<br/>port 8000"]
+    API -->|"orders, stock, accounts"| PG[("PostgreSQL")]
+    API -->|"page views, cart actions"| MG[("MongoDB")]
+    PG -->|"trigger adds each new order"| OB["Outbox table"]
+    OB -->|"background task, every 5 seconds"| MG
 ```
 
----
+- **Orders go to PostgreSQL.** The order, its items, the stock change and the outbox record are saved together or not at all. Products are locked while an order is placed, so two shoppers can't buy the last item.
+- **Browsing goes to MongoDB.** Each session is one document that collects its own events (the bucket pattern), so recording an event is a single update.
+- **The outbox keeps them in sync.** A trigger writes every new order to an outbox table. A background task copies it into a per-customer summary in MongoDB. If the copy fails it is retried, and an order that arrives twice is only counted once.
 
-## 🏗️ Architecture
+## Database design
 
-```
-                    ┌──────────────────────────┐
-                    │   React Frontend (Vite)   │
-                    │        Port 3000           │
-                    │  Catalog │ Cart │ Admin    │
-                    └────────────┬───────────────┘
-                                 │ REST (JWT Auth)
-                    ┌────────────▼───────────────┐
-                    │   FastAPI Backend (Python)  │
-                    │        Port 8000            │
-                    │                             │
-                    │  POST /api/auth/*     Auth  │
-                    │  GET  /api/products/*  Cat  │
-                    │  POST /api/cart/*     Cart  │
-                    │  POST /api/orders/*   Order │
-                    │  GET  /api/analytics/* Stats│
-                    └──────┬──────────┬───────────┘
-                           │          │
-              SQLAlchemy   │          │  Motor (async)
-              (ORM)        │          │
-                    ┌──────▼────┐ ┌──▼───────────┐
-                    │ PostgreSQL│ │   MongoDB     │
-                    │  :5432    │ │   :27017      │
-                    │           │ │               │
-                    │ 8 Tables  │ │ 4 Collections │
-                    │ 4 Triggers│ │ 4 Patterns    │
-                    │ ACID      │ │ BASE          │
-                    └──────┬────┘ └───────────────┘
-                           │
-                   Outbox  │ CDC (async poller)
-                   Pattern │
-                           ▼
-                    ┌──────────────────────────────┐
-                    │  customer_order_summary       │
-                    │  (MongoDB — denormalized view) │
-                    └──────────────────────────────┘
-```
+### PostgreSQL
 
-**Data Routing:**
-- **Browsing data** (page views, cart actions) → MongoDB — Bucket Pattern, near O(1) insert
-- **Purchase data** (orders, payments) → PostgreSQL — full ACID with trigger cascade
-- **CDC Bridge** — Outbox Pattern: PostgreSQL trigger → async poller → MongoDB sync
-- **Fraud Detection** — MongoDB session velocity check → PostgreSQL alerts insertion
+![PostgreSQL entity relationship diagram](docs/ER_Diagram_PostgreSQL.png)
 
----
+| Table | Purpose |
+|---|---|
+| `users` | Login accounts, with hashed passwords and a customer or admin role |
+| `customers` | Customer details linked to an account |
+| `products` | Catalogue, prices and stock (stock can't go below zero) |
+| `orders`, `order_items` | Orders and the products in them |
+| `outbox` | New orders waiting to be copied to MongoDB |
+| `order_audit_log` | Every change to an order's status or total |
+| `alerts` | Suspicious activity |
 
-## 📊 Database Design
+Four triggers in [`backend/triggers.sql`](backend/triggers.sql) do the work that must never be skipped:
 
-### PostgreSQL — Relational (8 Tables, ACID)
+| Trigger | Runs | What it does |
+|---|---|---|
+| `trg_check_stock` | Before an order item is added | Rejects the item if there isn't enough stock |
+| `trg_deduct_inventory` | After an order item is added | Reduces the stock |
+| `trg_outbox_order` | After an order is created | Queues the order for MongoDB |
+| `trg_audit_order` | After an order is changed | Records the old and new values |
 
-| Table | Row Count | Key Features |
-|-------|-----------|-------------|
-| `users` | ~2,000 (demo) / 20,000 (full) | JWT auth, bcrypt passwords, admin/customer roles |
-| `customers` | ~2,000 (demo) / 20,000 (full) | UUID PK, user_id FK → users, country_code, opt-in status |
-| `products` | 1,197 | 7 categories, CHECK(stock_quantity >= 0), indexed by category |
-| `orders` | ~3,000 (demo) / 33,580 (full) | FK → customers, status tracking, total_amount |
-| `order_items` | varies with orders | FK → orders + products, triggers fire here |
-| `outbox` | dynamic | CDC event store, JSONB payload, processed flag |
-| `order_audit_log` | dynamic | Full change history (trigger-populated) |
-| `alerts` | dynamic | Fraud detection results, acknowledged flag |
+### MongoDB
 
-**Relationships:** users 1:1 customers, customers 1:M orders, orders 1:M order_items, products 1:M order_items
+![MongoDB collections diagram](docs/ER_Diagram_MongoDB.png)
 
-### MongoDB — NoSQL (4 Collections, BASE)
+| Collection | Pattern | Purpose |
+|---|---|---|
+| `user_sessions` | Bucket | One document per session, holding its events |
+| `session_stats` | Computed | Event counts per session, updated as events arrive |
+| `customer_order_summary` | Copy from PostgreSQL | Order count and total spent per customer |
+| `funnel_metrics` | Cached | The latest funnel results |
 
-| Collection | Pattern | Document Count | Purpose |
-|------------|---------|---------------|---------|
-| `user_sessions` | **Bucket** | ~10,000 (demo) / 120,000 (full) | Accumulates clickstream events via batch `$push` + `$each` |
-| `session_stats` | **Computed** | ~10,000 (demo) / 120,000 (full) | Pre-aggregated session summaries |
-| `customer_order_summary` | **CDC Target** | sync'd | Denormalized view from PostgreSQL via Outbox |
-| `funnel_metrics` | **Cached** | on-demand | Aggregated conversion funnel results |
+A [combined diagram](docs/ER_Diagram.png) shows both databases together.
 
-**Indexes:** Compound (customer_id, session_id), TTL (end_time, 30-day expiry), flagged, events.timestamp
+## API
 
-All services include Docker health checks — backend (HTTP /api/health) and frontend (HTTP :3000) are verified healthy before dependent services start.
+Try every endpoint at http://localhost:8000/docs while the project is running.
 
----
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Public | Create an account and get a token |
+| `POST` | `/api/auth/login` | Public | Log in and get a token |
+| `GET` | `/api/auth/me` | Logged in | Your profile |
+| `GET` | `/api/products/` | Public | Products, with `page`, `limit`, `category` and `search` |
+| `GET` | `/api/products/{id}` | Public | One product |
+| `GET` | `/api/products/categories/all` | Public | Category names |
+| `POST` | `/api/cart/event` | Logged in | Record a page view, cart addition, checkout or purchase |
+| `GET` | `/api/cart/session/{id}` | Logged in | Events in one of your sessions |
+| `POST` | `/api/orders/` | Logged in | Place an order |
+| `GET` | `/api/orders/` | Logged in | Your orders, or every order for an admin |
+| `GET` | `/api/orders/{id}` | Logged in | One order and its items |
+| `GET` | `/api/analytics/rfm` | Logged in | Customer segments |
+| `GET` | `/api/analytics/market-basket` | Logged in | Products bought together |
+| `GET` | `/api/analytics/top-products` | Logged in | Best sellers |
+| `GET` | `/api/analytics/sales-by-category` | Logged in | Sales by category |
+| `GET` | `/api/analytics/funnel` | Logged in | Conversion funnel |
+| `GET` | `/api/analytics/cart-abandonment` | Logged in | Sessions that added to a cart but never checked out |
+| `GET` | `/api/analytics/alerts` | Admin | Suspicious activity |
+| `GET` | `/api/analytics/audit/{order_id}` | Admin | Changes made to an order |
 
-## ⚡ PostgreSQL Triggers (4)
+## Tests and benchmarks
 
-| # | Trigger | Event | Function |
-|---|---------|-------|----------|
-| 1 | `trg_check_stock` | BEFORE INSERT on order_items | Raises exception if stock insufficient |
-| 2 | `trg_deduct_inventory` | AFTER INSERT on order_items | Decrements product stock_quantity |
-| 3 | `trg_outbox_order` | AFTER INSERT on orders | Writes JSON event to outbox for CDC |
-| 4 | `trg_audit_order` | AFTER UPDATE on orders | Logs old/new values to order_audit_log |
-
-All triggers auto-deploy via `triggers.sql` mounted to `/docker-entrypoint-initdb.d/`.
-
----
-
-## 📡 API Reference
-
-### Authentication (JWT)
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `POST` | `/api/auth/register` | None | Register new user → returns JWT |
-| `POST` | `/api/auth/login` | None | OAuth2 login → returns JWT |
-| `GET` | `/api/auth/me` | Bearer | Get current user profile |
-
-**Request examples:**
-```bash
-# Register
-curl -X POST http://localhost:8000/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"username":"john","email":"john@test.com","password":"secret123","display_name":"John"}'
-
-# Login
-curl -X POST http://localhost:8000/api/auth/login \
-  -d "grant_type=password&username=john&password=secret123"
-```
-
-### Products (Public)
-
-| Method | Endpoint | Params | Description |
-|--------|----------|--------|-------------|
-| `GET` | `/api/products/` | `page`, `limit`, `category`, `search` | Paginated product list |
-| `GET` | `/api/products/{id}` | — | Single product detail |
-| `GET` | `/api/products/categories/all` | — | Distinct categories (7) |
-
-### Cart & Clickstream (Auth Required)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/cart/event` | Record clickstream event (Bucket Pattern) |
-| `GET` | `/api/cart/session/{id}` | Get all events for a session |
-
-**Event types:** `page_view`, `add_to_cart`, `checkout`, `purchase`
-
-### Orders (Auth Required, ACID)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/orders/` | Create order (triggers cascade: stock check → deduction → outbox) |
-| `GET` | `/api/orders/{id}` | Get order with line items |
-| `GET` | `/api/orders/` | List recent orders (paginated) |
-
-### Analytics (Auth Required)
-
-| Method | Endpoint | DB | Technique |
-|--------|----------|----|-----------|
-| `GET` | `/api/analytics/rfm` | PostgreSQL | CTE + NTILE(4) → Champions/Loyal/At Risk/Lost |
-| `GET` | `/api/analytics/market-basket?top_n=10` | PostgreSQL | Self-join on order_items |
-| `GET` | `/api/analytics/funnel` | MongoDB | `$facet` aggregation pipeline |
-| `GET` | `/api/analytics/cart-abandonment` | MongoDB | Aggregation: add_to_cart without checkout |
-| `GET` | `/api/analytics/top-products?limit=10` | PostgreSQL | GROUP BY + ORDER BY total_sold |
-| `GET` | `/api/analytics/sales-by-category` | PostgreSQL | GROUP BY category |
-| `GET` | `/api/analytics/alerts` 🔒 | Both | Fraud alerts (admin only) |
-| `GET` | `/api/analytics/audit/{order_id}` 🔒 | PostgreSQL | Order change history (admin only) |
-
-🔒 = Admin role required
-
----
-
-## 🧪 Test Suite
-
-**161 automated tests** covering every feature. All passing as of last run.
+161 checks cover the API, all four triggers, the MongoDB indexes, access rules and error handling. With the project running:
 
 ```bash
-docker exec -it ecommerce-backend python tests/test_suite.py
+docker exec ecommerce-backend python tests/test_suite.py
 ```
 
-| Section | Tests | Coverage |
-|---------|-------|----------|
-| Setup | 5 | Register regular & admin users, promote to admin, login both |
-| Health Checks | 7 | Root, health, Swagger, OpenAPI schema |
-| Authentication | 12 | Register, login, /me, duplicates, bad passwords, invalid tokens |
-| Products | 41 | List, pagination, category filter (20 per-product loop assertions), search, get by ID, 404, categories |
-| Cart/Clickstream | 18 | All 4 event types, invalid inputs, session retrieval, auto-ID |
-| Orders (ACID) | 19 | Create, get, list, stock rejection, inventory deduction trigger, outbox |
-| Analytics | 26 | RFM, market basket, funnel (4 stages + conversion rate check), cart abandonment, top products, sales |
-| Admin Analytics | 8 | Alerts (admin/non-admin), audit trail (admin/non-admin/unauth) |
-| Trigger Verification | 10 | All 4 functions + table attachments + CHECK constraint |
-| MongoDB Verification | 9 | 4 collections, compound index, TTL, flagged, timestamp indexes |
-| Error Handling | 6 | Empty body, short username, invalid email, short password, 404, bad pagination |
+GitHub runs the same tests on every push. It also builds the website, checks that a second start doesn't load the data twice, and tries a full reset.
 
-Example output:
-```
-  ✅ Passed:  161/161
-  ❌ Failed:  0/161
-  ⏱️  Time:    4.58s
-  🎉 ALL TESTS PASSED!
-```
-
----
-
-## ⚡ Benchmark Suite
-
-Performance comparison between PostgreSQL and MongoDB:
+The benchmarks time a bulk insert and an aggregation in MongoDB, and concurrent stock updates and a four-table join in PostgreSQL:
 
 ```bash
-docker exec -it ecommerce-backend python benchmark/benchmark_runner.py
+docker exec ecommerce-backend python benchmark/benchmark_runner.py
 ```
 
-| Benchmark | DB | Operation | Metric |
-|-----------|----|-----------|--------|
-| Bulk Insert | MongoDB | 10k clickstream events (Bucket Pattern) | ops/sec |
-| Hotspot Contention | PostgreSQL | 200 concurrent UPDATEs | latency |
-| 5-Table JOIN | PostgreSQL | Orders + Customers + Items + Products | query time |
-| Aggregation Pipeline | MongoDB | $unwind + $group equivalent | query time |
+They save a chart to `backend/benchmark/plots/benchmark_results.png`.
 
-Results plotted to `backend/benchmark/plots/benchmark_results.png`.
+## Configuration
 
----
+The defaults work without any setup. To change a setting, copy `.env.example` to `.env` and edit it.
 
-## 🔑 Key Features Summary
+| Setting | Default | Purpose |
+|---|---|---|
+| `DEMO_MODE` | `true` | Load a sample (`true`) or the full dataset (`false`) |
+| `JWT_SECRET_KEY` | placeholder | Signs login tokens. Change it for anything but a local demo |
+| `JWT_EXPIRE_MINUTES` | `60` | How long a login lasts |
+| `FRAUD_EVENT_THRESHOLD` | `10` | Cart additions that trigger an alert |
+| `FRAUD_TIME_WINDOW_SECONDS` | `60` | Time window for those additions |
+| `OUTBOX_POLL_INTERVAL` | `5` | Seconds between syncs to MongoDB |
+| `DEBUG` | `false` | Print every SQL query |
 
-| # | Feature | Implementation | INF2003 Req |
-|---|---------|---------------|-------------|
-| 1 | **Dual-database architecture** | PostgreSQL (ACID) + MongoDB (BASE) | Req 1, 3 |
-| 2 | **≥3 tables, multiple relationships** | 8 tables, 1:M relationships | Req 3 |
-| 3 | **ER Diagram** | `docs/ER_Diagram*.png` | Req 3 |
-| 4 | **CRUD on both DBs** | Products, orders, events, sessions | Req 4 |
-| 5 | **Nested queries** | RFM CTEs, market basket self-join | Req 5 |
-| 6 | **4 database triggers** | Stock, inventory, outbox, audit | Req 5 |
-| 7 | **CDC / Outbox Pattern** | PostgreSQL → async poller → MongoDB | Req 5 |
-| 8 | **NoSQL design patterns** | Bucket, Computed, CDC Target, Cached | Req 3 |
-| 9 | **GenAI integration** | Documented in Final Report | Req 6 |
-| 10 | **Performance analysis** | Benchmark suite with plots | Req 7 (opt) |
-| 11 | **Web application** | React + Vite + Recharts + JWT | Req 8 (opt) |
-| 12 | **Fraud detection** | MongoDB velocity check → PostgreSQL alert | Bonus |
-| 13 | **Test suite** | 161 automated tests | Bonus |
-| 14 | **Comprehensive docs** | README + walkthrough + ER diagram + reports | Bonus |
+Database names, passwords and the addresses for running without Docker are in `.env.example` too.
 
----
-
-## 📁 Project Structure
+## Project structure
 
 ```
-INF2003-Grp11/
-├── .dockerignore                  ← Docker build context exclusions
-├── docker-compose.yml              ← One-command full-stack startup
-├── README.md                       ← This file — technical overview
-├── walkthrough.md                  ← Friendly guide for non-programmers
-│
-├── data/                           ← CSV datasets (~995k rows total)
-│   ├── customers.csv               (20k rows)
-│   ├── products.csv                (1.2k rows)
-│   ├── orders.csv                  (33.6k rows)
-│   ├── order_items.csv             (59.2k rows)
-│   ├── clickstream_events.csv      (761k rows)
-│   └── sessions.csv                (120k rows)
-│
-├── backend/                        ← FastAPI application
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── main.py                     ← Entry point + lifespan hooks
-│   ├── config.py                   ← Env-based configuration
-│   ├── triggers.sql                ← 4 PostgreSQL triggers (auto-deployed)
-│   ├── data_loader.py              ← CSV → PostgreSQL + MongoDB
-│   ├── api/                        ← Route handlers
-│   │   ├── __init__.py
-│   │   ├── auth.py                 ← JWT registration, login, /me
-│   │   ├── products.py             ← Catalog listing, search, categories
-│   │   ├── cart.py                 ← Clickstream events + fraud detection
-│   │   ├── orders.py               ← Order creation (ACID transaction)
-│   │   └── analytics.py            ← RFM, funnel, basket, alerts, audit
-│   ├── models/                     ← Data structure definitions
-│   │   ├── __init__.py
-│   │   ├── relational.py           ← SQLAlchemy ORM (8 table classes)
-│   │   └── nosql_schemas.py        ← Pydantic models (MongoDB documents)
-│   ├── services/                   ← Business logic layer
-│   │   ├── __init__.py
-│   │   ├── relational_service.py   ← Complex SQL: RFM, market basket, alerts
-│   │   ├── nosql_service.py        ← MongoDB: bucket, funnel, fraud, indexes
-│   │   └── sync_service.py         ← Outbox CDC background processor
-│   ├── tests/                      ← Testing
-│   │   ├── __init__.py
-│   │   └── test_suite.py           ← 161-test comprehensive suite
-│   └── benchmark/                  ← Performance
-│       ├── benchmark_runner.py     ← Speed/memory comparison
-│       └── plots/                  ← Generated charts
-│
-├── frontend/                       ← React (Vite) SPA
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── index.html
-│   └── src/
-│       ├── main.jsx                ← Entry point
-│       ├── App.jsx                 ← Router + nav + auth state
-│       ├── api.js                  ← Axios HTTP client (all endpoints)
-│       ├── categoryIcon.js         ← Icon for each product category
-│       ├── index.css               ← Global styles
-│       └── components/
-│           ├── Login.jsx           ← Login/register forms
-│           ├── ProductList.jsx     ← Catalog with search/filter/pagination
-│           ├── Cart.jsx            ← Shopping cart + clickstream tracking
-│           └── AdminDashboard.jsx  ← Charts: RFM pie, funnel bar, alerts
-│
-└── docs/                           ← Entity-relationship diagrams
-    ├── ER_Diagram.png              ← Combined dual-database overview
-    ├── ER_Diagram_PostgreSQL.png   ← PostgreSQL 8-table diagram
-    └── ER_Diagram_MongoDB.png      ← MongoDB 4-collection diagram
+backend/
+  api/             Endpoints: accounts, products, cart, orders, analytics
+  services/        SQL analytics, MongoDB operations and the outbox sync
+  models/          PostgreSQL tables and MongoDB document types
+  tests/           Test suite
+  benchmark/       Database benchmarks
+  data_loader.py   Loads the CSV files into both databases
+  triggers.sql     Tables, indexes and triggers
+frontend/src/      React website
+data/              Sample data (CSV)
+docs/              Diagrams and screenshots
 ```
 
----
+The sample data combines two Kaggle datasets: [E-commerce Clickstream and Transaction](https://www.kaggle.com/datasets/waqi786/e-commerce-clickstream-and-transaction-dataset) and [Synthetic E-commerce Transactions + Clickstream 2020–2025](https://www.kaggle.com/datasets/wafaaelhusseini/e-commerce-transactions-clickstream).
 
-## 🔧 Configuration
+## Troubleshooting
 
-All settings are in environment variables (defined in `docker-compose.yml` for Docker, or `.env` for local dev):
+| Problem | Fix |
+|---|---|
+| "Port is already allocated" | Stop whatever is using port 3000, 5432, 8000 or 27017 |
+| The website shows no products | Wait for `ecommerce-data-loader` to exit, then refresh |
+| "An earlier load did not finish" | Reset the databases, then start again |
+| "Admin access required" | Log in as `user_1`, or make your account an admin |
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `DATABASE_URL` | `postgresql://ecommerce_user:ecommerce_pass@postgres:5432/ecommerce_db` | PostgreSQL connection |
-| `MONGO_URI` | `mongodb://mongodb:27017` | MongoDB connection |
-| `MONGO_DB` | `ecommerce_nosql` | MongoDB database name |
-| `JWT_SECRET_KEY` | `change-this-to-a-random-secret-key` | JWT signing key (**change for production!**) |
-| `JWT_ALGORITHM` | `HS256` | JWT algorithm |
-| `JWT_EXPIRE_MINUTES` | `60` | Token expiry time |
-| `FRAUD_EVENT_THRESHOLD` | `10` | Events before fraud flag |
-| `FRAUD_TIME_WINDOW_SECONDS` | `60` | Fraud detection time window |
-| `OUTBOX_POLL_INTERVAL` | `5` | CDC poll interval (seconds) |
-| `DEBUG` | `false` | SQLAlchemy query logging |
+[DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md) covers more Docker problems. New to databases or Docker? [walkthrough.md](walkthrough.md) explains the whole project in plain language, with a glossary.
 
----
+## Team
 
-## 👥 Team
+Group 11, Team Hanzalians:
 
-**Group 11 — Team Hanzalians** · INF2003 Database Design & Implementation · SIT
-
-| Member | Role |
-|--------|------|
-| Hanzalah Hisam | **Team Lead** |
-| Faris Zharfan | Member |
-| Lucas Leow | Member |
-| Muhammad Hasan Bin Suwandi | Member |
-| Muhammad Raees Irfan Bin Ishak | Member |
-| Muhammad 'Afif Bin Muhd Lotfi Jarhom | Member |
-
----
-
-## 🛠️ Troubleshooting
-
-### Common Issues (Quick Fix)
-
-| Problem | Solution |
-|---------|----------|
-| "Port already allocated" | Stop other services using ports 5432/27017/8000/3000 |
-| No products on website | Wait for `ecommerce-data-loader` to finish, then refresh |
-| Login not working | Register a new account first at `/login` |
-| "Admin access required" | Your account has `customer` role — need `admin` role |
-| Tests fail | Ensure `docker compose up` is running |
-| Containers won't start | Run `docker compose down -v` then `docker compose up` |
-
-### Docker-Specific Problems?
-
-See the full guide: **[DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md)** — covers 12+ Docker issues including:
-
-- Docker not installed / not running
-- WSL2 setup (Windows)
-- Port conflicts with diagnostics
-- Memory/CPU limits
-- Permission issues (Linux/Mac)
-- Build cache problems
-- Volume mount issues
-- Docker Hub rate limiting
-- Complete nuke-and-rebuild instructions
-
----
-
-*INF2003 Group 11 — Singapore Institute of Technology — July 2026*
+- Hanzalah Hisam (team lead)
+- Faris Zharfan
+- Lucas Leow
+- Muhammad Hasan Bin Suwandi
+- Muhammad Raees Irfan Bin Ishak
+- Muhammad 'Afif Bin Muhd Lotfi Jarhom

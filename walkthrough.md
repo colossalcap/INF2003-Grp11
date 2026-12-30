@@ -74,8 +74,8 @@ Here is what happens behind the scenes when you use our application:
 │  • Fraud alerts     │  │  • Funnel statistics         │
 │  • Change history   │  │                              │
 │                     │  │                              │
-│  "I never lose      │  │  "I can handle 100,000       │
-│   data or make      │  │   events per second!"        │
+│  "I never lose      │  │  "I can record huge numbers    │
+│   data or make      │  │   of events quickly!"         │
 │   mistakes!"        │  │                              │
 └─────────────────────┘  └─────────────────────────────┘
 ```
@@ -116,7 +116,7 @@ A black (or white) window with text will appear. This is where you type commands
 Type this and press Enter:
 
 ```bash
-cd C:\Users\tdmca\OneDrive\Desktop\Database\INF2003-Grp11
+cd C:\path\to\INF2003-Grp11
 ```
 
 > Replace the path with wherever you saved the project folder. If you're not sure, find the `INF2003-Grp11` folder in File Explorer, then drag and drop it into the terminal window — the path will appear automatically!
@@ -203,13 +203,13 @@ The project comes with real-world-style data in CSV files (spreadsheet-like file
 > 2. **Data sampling** — CSV files are read with row limits (`nrows` parameter) so we never load more data than needed.
 > 3. **Bulk inserts** — Session documents are created with `insert_many` (10,000 at once) instead of individual upserts.
 
-**If you ever need to reload the data manually** (or if you skipped the auto-loader by commenting it out):
+**To run the loader by hand** (it only loads into empty databases, so reset them first if you want to load again):
 
 ```bash
 docker exec -it ecommerce-backend python data_loader.py
 ```
 
-> **Tip for returning users:** After your first `docker compose up`, the data is already loaded. On subsequent starts, you can skip the data loader by commenting out the `data-loader` section in `docker-compose.yml` (add a `#` at the start of each line). This makes startup much faster.
+> **Tip for returning users:** After your first `docker compose up`, the data stays in the databases. The loader notices this on later starts and finishes straight away.
 
 You'll see progress messages as it loads. When it's done, the website will show real products and the analytics charts will have data to display!
 
@@ -335,7 +335,7 @@ We have a **161-test automated test suite** that verifies every single feature w
 Compares the performance of PostgreSQL vs MongoDB on different types of operations:
 - **MongoDB Bulk Insert** — 10,000 clickstream events (MongoDB wins — it's designed for this)
 - **PostgreSQL Hotspot** — 200 concurrent inventory updates (PostgreSQL handles contention well)
-- **PostgreSQL 5-Table JOIN** — Complex query across orders, customers, items, products (relational strength)
+- **PostgreSQL 4-Table JOIN** — Complex query across orders, customers, items, products (relational strength)
 - **MongoDB Aggregation** — Equivalent of a complex GROUP BY query (NoSQL approach)
 
 Results are saved as charts in `backend/benchmark/plots/`.
@@ -383,15 +383,16 @@ The test suite covers:
 
 | Section | What It Tests | # Tests |
 |---------|--------------|---------|
+| Setup | Test accounts created and logged in | 5 |
 | Health Checks | All services running, databases connected | 7 |
 | Authentication | Register, login, security, error handling | 12 |
-| Products | Catalog, pagination, search, categories | 30 |
-| Cart & Clickstream | All event types, MongoDB bucket pattern | 16 |
-| Orders | ACID transactions, stock validation, triggers | 18 |
-| Analytics | RFM, funnel, market basket, top products | 24 |
-| Admin Analytics | Alerts, audit trail, role-based access | 7 |
+| Products | Catalog, pagination, search, categories | 41 |
+| Cart & Clickstream | All event types, MongoDB bucket pattern | 18 |
+| Orders | ACID transactions, stock validation, triggers | 19 |
+| Analytics | RFM, funnel, market basket, top products | 26 |
+| Admin Analytics | Alerts, audit trail, role-based access | 8 |
 | Trigger Verification | All 4 PostgreSQL triggers confirmed | 10 |
-| MongoDB Verification | Collections, indexes, documents | 10 |
+| MongoDB Verification | Collections, indexes, documents | 9 |
 | Error Handling | Invalid inputs, missing auth, edge cases | 6 |
 
 ---
@@ -418,7 +419,6 @@ Here's what every folder and important file does — explained in plain English:
 ```
 INF2003-Grp11/
 │
-├── .dockerignore               ← Docker build context exclusions (speeds up builds)
 ├── docker-compose.yml          ← The "master switch" — one command starts everything
 ├── README.md                   ← Technical overview (you're reading the friendly version!)
 ├── walkthrough.md              ← THIS FILE — the comprehensive guide
@@ -527,10 +527,10 @@ A: Something else on your computer is using port 5432, 27017, 8000, or 3000. Sto
 A: You need to load the sample data first. See Section 5 above.
 
 **Q: I can't log in.**
-A: Make sure you've registered first. If the data loader ran, try username `admin` — check the data loader output for the default password. Or register a new account at `/login`.
+A: Register a new account at `/login`, or use the ready-made account `user_1` with the password `password123` once the data loader has finished.
 
 **Q: The admin dashboard says "Access Denied."**
-A: Only admin users can access it. Your account has the "customer" role. Create a new account and ask your team lead to promote it to admin, or use an existing admin account from the data loader.
+A: Only admin users can open it. Log in as `user_1` (password `password123`), which is already an admin, or promote your own account: `docker exec ecommerce-backend python promote_admin.py <username>`.
 
 **Q: How do I reset everything and start over?**
 A: You have two options:
