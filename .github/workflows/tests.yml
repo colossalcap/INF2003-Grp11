@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Start the databases, API and data loader
+        run: docker compose up -d --build backend data-loader
+
+      - name: Wait for the sample data to load
+        run: |
+          exit_code=$(docker wait ecommerce-data-loader)
+          docker logs --tail 20 ecommerce-data-loader
+          exit "$exit_code"
+
+      - name: Run the test suite
+        run: docker exec ecommerce-backend python tests/test_suite.py
+
+      - name: Show the logs if something failed
+        if: failure()
+        run: docker compose logs --tail 100
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build
